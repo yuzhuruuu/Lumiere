@@ -16,7 +16,9 @@ import {
 } from '@/lib/utils/availability'
 import { getSupabaseAdmin } from '@/lib/supabase/admin'
 
-const BLOCKING_STATUSES = ['menunggu_validasi', 'dikonfirmasi', 'check_in']
+// PRD v0.5: draft menunggu_pembayaran belum mengunci meja. Kunci mulai saat
+// bukti dikirim (menunggu_verifikasi).
+const BLOCKING_STATUSES = ['menunggu_verifikasi', 'dikonfirmasi', 'check_in']
 
 function timeLabel(value) {
   return String(value || '').slice(0, 5)
@@ -148,14 +150,27 @@ export async function POST(request) {
     // ini memakai admin client. Hanya table_id/start_time/duration yang dibaca
     // dan tidak ada data pelanggan yang dikembalikan ke client.
     const admin = getSupabaseAdmin()
-    const { data: bookings, error: bookingError } = await admin
-      .from('reservations')
-      .select('table_id, start_time, duration_minutes')
-      .eq('reservation_date', reservation_date)
-      .in('status', BLOCKING_STATUSES)
+    const [legacyBookings, tableBookings, closures] = await Promise.all([
+      admin
+        .from('reservations')
+        .select('table_id, start_time, duration_minutes')
+        .eq('reservation_date', reservation_date)
+        .in('status', BLOCKING_STATUSES),
+      admin
+        .from('reservation_tables')
+        .select('table_id, start_time, duration_minutes')
+        .eq('reservation_date', reservation_date)
+        .in('lock_status', BLOCKING_STATUSES),
+      admin
+        .from('table_closures')
+        .select('table_id, start_at, end_at')
+        .is('reopened_at', null),
+    ])
 
-    if (bookingError) {
-      console.error('Error checking bookings:', bookingError)
+    const queryError =
+      legacyBookings.error || tableBookings.error || closures.error
+    if (queryError) {
+      console.error('Error checking availability:', queryError)
       return NextResponse.json(
         { error: 'Gagal memeriksa ketersediaan' },
         { status: 500 }
@@ -163,10 +178,24 @@ export async function POST(request) {
     }
 
     const bookedTableIds = getConflictingTableIds(
-      bookings,
+      [...(legacyBookings.data || []), ...(tableBookings.data || [])],
       start_time,
       duration_minutes
     )
+
+    // Penutupan meja oleh admin memakai timestamp; konversi ke WIB untuk
+    // perbandingan dengan slot reservasi.
+    const requestStart = new Date(`${reservation_date}T${start_time}:00+07:00`)
+    const requestEnd = new Date(requestStart.getTime() + duration_minutes * 60000)
+    for (const closure of closures.data || []) {
+      if (
+        new Date(closure.start_at) < requestEnd &&
+        new Date(closure.end_at) > requestStart
+      ) {
+        bookedTableIds.add(closure.table_id)
+      }
+    }
+
     const availableTables = allTables.filter(
       (table) => !bookedTableIds.has(table.id)
     )

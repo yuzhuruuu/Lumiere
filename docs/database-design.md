@@ -13,6 +13,10 @@ File migration, dijalankan berurutan:
 8. `supabase/migrations/20261119000006_dp_deadline_and_payment_guards.sql`: batas bayar DP, pagar check-in/selesai, pembatalan H-1, DP hangus, refund, dan RPC verifikasi pembayaran.
 9. `supabase/migrations/20261121000001_auto_no_show.sql`: no-show otomatis 30 menit setelah jam mulai, DP hangus tanpa refund, cron `expire-no-show`.
 10. `supabase/migrations/20261121000002_no_show_skip_lunas.sql`: reservasi dengan invoice `lunas` dikecualikan dari no-show otomatis.
+11. `supabase/migrations/20261127000001_v05_enum.sql`: status `menunggu_pembayaran` dan `menunggu_verifikasi`.
+12. `supabase/migrations/20261127000002_v05_tables.sql`: tabel `reservation_tables`, `table_closures`, `reservation_edit_logs`, constraint multi-meja.
+13. `supabase/migrations/20261127000003_v05_functions.sql`: reservasi mandiri, invoice otomatis, kunci meja saat bukti, verifikasi, edit staf, tutup meja.
+14. `supabase/migrations/20261127000004_v05_grant_invoice_auto.sql`: hak eksekusi `generate_invoice_auto` untuk pelanggan.
 
 Data contoh ada di `supabase/seed.sql` (terpisah dari migration, dijalankan terakhir).
 

@@ -26,7 +26,7 @@ Terakhir diperbarui: 18 November 2026
 | Upload foto | ✅ | Supabase Storage, maksimal 2 MB, JPEG/PNG/WebP |
 | Dokumentasi API | ✅ | `docs/api-reference.md` |
 
-Jumlah route API: **35 file route** di `app/api/` (sekitar 45 method HTTP).
+Jumlah route API: **39 file route** di `app/api/` (sekitar 49 method HTTP).
 
 ---
 
@@ -59,16 +59,18 @@ Catatan desain database:
 ## 3. Alur status reservasi
 
 ```
-menunggu_validasi ──► dikonfirmasi ──► check_in ──► selesai
-        │                   │
-        ├──► ditolak        ├──► tidak_hadir
-        └──► dibatalkan     └──► dibatalkan
+menunggu_pembayaran ──► menunggu_verifikasi ──► dikonfirmasi ──► check_in ──► selesai
+        │                       │                    │
+        └──► dibatalkan         └──► dibatalkan      ├──► tidak_hadir
+                                                     └──► dibatalkan
 ```
 
 - Transisi dijaga trigger `check_reservation_transition` (database).
-- Reservasi `menunggu_validasi` otomatis dibatalkan `pg_cron` setelah
-  `pending_timeout_minutes` (migration 4).
-- Tagihan bisa dibuat setelah status minimal `dikonfirmasi`.
+- Draft `menunggu_pembayaran` tidak mengunci meja; kunci meja terjadi saat
+  pelanggan mengirim bukti (`menunggu_verifikasi`).
+- Draft yang jam mulainya terlewat tanpa pembayaran dibatalkan otomatis.
+- Tagihan dibuat otomatis oleh sistem saat reservasi dibuat, bukan setelah
+  validasi staf.
 - Pembayaran mengubah status invoice: `belum_dibayar → dp_dibayar → lunas`.
 - Tagihan hanya bisa dibatalkan jika belum ada pembayaran dan reservasi sudah
   `dibatalkan`/`tidak_hadir`.
@@ -91,10 +93,10 @@ menunggu_validasi ──► dikonfirmasi ──► check_in ──► selesai
 - Pajak **10%** (`restaurant_profile.tax_percentage`) ditambahkan ke subtotal:
   `total_amount = subtotal + tax_amount`. DP default 50% dari total.
 - Pembayaran wajib `idempotency_key` unik; kelebihan bayar ditolak trigger.
-- PRD v0.4: persetujuan reservasi memakai `approve_reservation(...)` — status,
-  invoice, dan batas bayar DP dibuat dalam satu transaksi.
-- DP default 15 menit sejak disetujui (`dp_deadline_minutes`), tidak melewati jam
-  mulai. Hitung mundur berhenti saat bukti dikirim (status `menunggu`).
+- PRD v0.5: tidak ada persetujuan staf. `create_reservation(...)` menyimpan
+  reservasi, beberapa meja, item, dan invoice dalam satu transaksi.
+- Tidak ada batas bayar DP. Meja dikunci saat bukti dikirim dan dilepas jika
+  bukti ditolak (`verify_payment`).
 - Transfer/QRIS wajib bukti dan diverifikasi staf lewat `verify_payment(...)`;
   tunai/debit dicatat staf di restoran lewat `record_payment_at_restaurant(...)`.
 - Check-in hanya jika invoice `dp_dibayar`/`lunas`; `selesai` hanya jika `lunas`.
@@ -104,13 +106,11 @@ menunggu_validasi ──► dikonfirmasi ──► check_in ──► selesai
 - DP dikembalikan lewat pencatatan refund (`settle_refund(...)`) atau hangus
   jika pelanggan tidak hadir.
 - No-show otomatis: reservasi `dikonfirmasi` yang lewat 30 menit dari jam mulai
-  (`no_show_grace_minutes`) menjadi `tidak_hadir`; DP hangus dan tanpa refund.
-  Reservasi dengan invoice `lunas` dikecualikan — tetap `dikonfirmasi` dan meja
-  terblokir sampai rentang waktunya habis.
+  (`no_show_grace_minutes`) menjadi `tidak_hadir`; DP hangus. Untuk pembayaran
+  penuh, kelebihan dari DP ditandai menunggu refund.
 - Role/status akun hanya bisa diubah admin; admin terakhir tidak bisa dinonaktifkan.
-- Sesuai PRD 3.3, admin juga boleh membuat reservasi **atas nama pelanggan
-  terdaftar** lewat `customer_id`. Pelanggan tetap membuat reservasi untuk
-  dirinya sendiri; staf tidak membuat reservasi baru.
+- PRD v0.5: hanya pelanggan yang membuat reservasi. Staf tidak menyetujui atau
+  menolak reservasi; admin tidak membuat reservasi atas nama pelanggan.
 - Akun `is_active = false` ditolak saat login, dashboard, dan semua API.
 - Semua tanggal bisnis memakai zona waktu **Asia/Jakarta (WIB)**.
 - Input pencarian dibersihkan sebelum masuk filter PostgREST.
@@ -126,7 +126,7 @@ menunggu_validasi ──► dikonfirmasi ──► check_in ──► selesai
 - `npm run build` ✅
 - `npm run lint` ✅
 - Unit test Vitest: **6 file, 47 test lulus** (`npm test`)
-- Integration test database terhadap Supabase lokal: **24/24 lulus**
+- Integration test database terhadap Supabase lokal: **26/26 lulus**
   (`npm run test:integration`)
   - reservasi + item + harga snapshot + status log
   - kapasitas, jam operasional, tanggal masa lalu, durasi/jumlah tamu
@@ -145,12 +145,12 @@ menunggu_validasi ──► dikonfirmasi ──► check_in ──► selesai
   - meja yang sudah dipesan hilang dari ketersediaan, termasuk bagi pelanggan lain
   - benturan jadwal `409`, kapasitas/minimum order `422`, input tidak valid `400`
   - anonim `401` dan detail milik pelanggan lain `404`
-  - admin membuat reservasi untuk pelanggan lewat API (`customer_id`)
-- Integration test alur staf: **17/17 lulus**
+  - invoice otomatis saat create; draft/kunci meja saat bukti; admin ditolak; endpoint approve `410`
+- Integration test alur staf: **19/19 lulus**
   (`npm run test:integration:staff`)
-  - pencarian kode barcode, validasi setuju/tolak dengan alasan
-  - `approve_reservation`: invoice + pajak 10% + DP 50% + `dp_due_at` satu transaksi
-  - DP dan pelunasan tercatat lewat RPC; invoice menjadi lunas
+  - pencarian kode barcode; endpoint persetujuan sudah `410`
+  - invoice otomatis saat reservasi dibuat; bukti DP diajukan pelanggan lalu diverifikasi staf
+  - status menjadi `dikonfirmasi` setelah verifikasi DP; pelunasan membuat invoice lunas
   - belum ada order sebelum check-in; order dibuat saat check-in lalu status dapur diubah
   - penolakan check-in berulang dan penyelesaian reservasi setelah lunas
   - pelanggan ditolak dari API staf/admin; staf ditolak dari API admin;

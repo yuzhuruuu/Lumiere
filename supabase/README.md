@@ -24,6 +24,10 @@ Migration baru yang akan diterapkan pada deployment berikutnya:
 | `20261119000006` | `dp_deadline_and_payment_guards` |
 | `20261121000001` | `auto_no_show` |
 | `20261121000002` | `no_show_skip_lunas` |
+| `20261127000001` | `v05_enum` |
+| `20261127000002` | `v05_tables` |
+| `20261127000003` | `v05_functions` |
+| `20261127000004` | `v05_grant_invoice_auto` |
 
 Karena itu, integrasi Supabase tidak akan menjalankan ulang migration lama
 tersebut di project production.

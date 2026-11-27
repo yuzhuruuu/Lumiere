@@ -176,6 +176,7 @@ async function main() {
     b: `TB${stamp.slice(-4)}`,
     c: `TC${stamp.slice(-4)}`,
     d: `TD${stamp.slice(-4)}`,
+    e: `TE${stamp.slice(-4)}`,
   }
 
   const tableResult = await admin
@@ -185,6 +186,7 @@ async function main() {
       { code: tableCodes.b, capacity: 4, area: 'Indoor', is_active: true },
       { code: tableCodes.c, capacity: 2, area: 'Outdoor', is_active: true },
       { code: tableCodes.d, capacity: 8, area: 'VIP', is_active: false },
+      { code: tableCodes.e, capacity: 2, area: 'Indoor', is_active: true },
     ])
     .select('id, code, capacity, is_active')
   assertNoError(tableResult, 'seed dining_tables')
@@ -196,6 +198,7 @@ async function main() {
   const tableB = tableByCode[tableCodes.b]
   const tableC = tableByCode[tableCodes.c]
   const tableD = tableByCode[tableCodes.d]
+  const tableE = tableByCode[tableCodes.e]
 
   const userAResult = await admin.auth.admin.createUser({
     email: emailA,
@@ -269,26 +272,9 @@ async function main() {
       p_start_time: '19:00',
       p_duration_minutes: 120,
       p_guest_count: 4,
-      p_table_id: tableA.id,
+      p_table_ids: [tableA.id],
       p_items: [{ menu_item_id: menuByName['Steak Uji'].id, quantity: 2 }],
       p_notes: null,
-      ...overrides,
-    })
-  }
-
-  function createReservationForCustomer(client, customerId, overrides = {}) {
-    return client.rpc('create_reservation_for_customer', {
-      p_customer_id: customerId,
-      p_contact_name: 'Pelanggan Uji',
-      p_contact_phone: '081234567890',
-      p_contact_email: 'pelanggan.uji@example.com',
-      p_reservation_date: '2099-02-20',
-      p_start_time: '19:00',
-      p_duration_minutes: 120,
-      p_guest_count: 4,
-      p_table_id: tableA.id,
-      p_items: [{ menu_item_id: menuByName['Steak Uji'].id, quantity: 2 }],
-      p_notes: 'Reservasi dibuat admin',
       ...overrides,
     })
   }
@@ -299,6 +285,7 @@ async function main() {
       .select('id')
       .eq('table_id', tableId)
       .eq('reservation_date', date)
+      .eq('customer_id', userA.id)
 
     assertNoError({ error }, 'count reservations')
     return data.length
@@ -346,7 +333,7 @@ async function main() {
     validReservation = result.data
 
     assert.match(validReservation.reservation_code, /^RSV-\d{6}-\d{5}$/)
-    assert.equal(validReservation.status, 'menunggu_validasi')
+    assert.equal(validReservation.status, 'menunggu_pembayaran')
     assert.equal(validReservation.customer_id, userA.id)
     assert.equal(validReservation.guest_count, 4)
 
@@ -371,13 +358,13 @@ async function main() {
     assertNoError(logResult, 'read status logs')
     assert.equal(logResult.data.length, 1)
     assert.equal(logResult.data[0].from_status, null)
-    assert.equal(logResult.data[0].to_status, 'menunggu_validasi')
+    assert.equal(logResult.data[0].to_status, 'menunggu_pembayaran')
   })
 
   await test('TC-06b beberapa menu dan kuantitas tersimpan dan terhubung', async () => {
     const result = await createReservation(clientA, {
       p_reservation_date: '2099-01-06',
-      p_table_id: tableA.id,
+      p_table_ids: [tableA.id],
       p_items: [
         { menu_item_id: menuByName['Steak Uji'].id, quantity: 1 },
         { menu_item_id: menuByName['Pasta Uji'].id, quantity: 1 },
@@ -403,44 +390,73 @@ async function main() {
     const date = '2099-02-01'
     const result = await createReservation(clientA, {
       p_reservation_date: date,
-      p_table_id: tableC.id,
+      p_table_ids: [tableC.id],
       p_guest_count: 3,
     })
 
     assert.equal(result.error?.code, '23514')
-    assert.match(result.error.message, /melebihi kapasitas/i)
+    assert.match(result.error.message, /kapasitas total meja/i)
     assert.equal(await countReservations(tableC.id, date), 0)
   })
 
-  await test('TC-08 benturan waktu pada meja yang sama ditolak', async () => {
+  await test('TC-08 draft tidak mengunci meja; kunci saat bukti diunggah', async () => {
     const date = '2099-01-02'
+
     const first = await createReservation(clientA, {
       p_reservation_date: date,
       p_start_time: '19:00',
-      p_table_id: tableA.id,
+      p_table_ids: [tableA.id],
     })
-    assertNoError(first, 'create first booking')
+    assertNoError(first, 'create first draft')
 
-    const conflict = await createReservation(clientB, {
+    const second = await createReservation(clientB, {
       p_reservation_date: date,
       p_start_time: '20:00',
-      p_table_id: tableA.id,
+      p_table_ids: [tableA.id],
     })
+    assertNoError(second, 'second draft on same table is allowed')
 
-    assert.equal(conflict.error?.code, '23P01')
-    assert.equal(await countReservations(tableA.id, date), 1)
+    const { data: invA } = await admin
+      .from('invoices')
+      .select('id')
+      .eq('reservation_id', first.data.id)
+      .single()
+    const { data: invB } = await admin
+      .from('invoices')
+      .select('id')
+      .eq('reservation_id', second.data.id)
+      .single()
+
+    const submitA = await clientA.rpc('submit_payment_request', {
+      p_invoice_id: invA.id,
+      p_choice: 'dp_50',
+      p_method: 'transfer',
+      p_idempotency_key: `v05-lock-a-${stamp}`,
+      p_proof_path: `${userA.id}/proof-a.png`,
+    })
+    assertNoError(submitA, 'submit first proof')
+
+    const submitB = await clientB.rpc('submit_payment_request', {
+      p_invoice_id: invB.id,
+      p_choice: 'dp_50',
+      p_method: 'transfer',
+      p_idempotency_key: `v05-lock-b-${stamp}`,
+      p_proof_path: `${userB.id}/proof-b.png`,
+    })
+    assert.equal(submitB.error?.code, '23P01')
+    assert.match(submitB.error.message, /dikunci pelanggan lain/i)
   })
 
   await test('TC-08b reservasi yang bersambung tepat di batas diperbolehkan', async () => {
-    const date = '2099-01-02'
+    const date = '2099-01-05'
     const adjacent = await createReservation(clientA, {
       p_reservation_date: date,
       p_start_time: '21:00',
-      p_table_id: tableA.id,
+      p_table_ids: [tableA.id],
     })
 
     assertNoError(adjacent, 'create adjacent booking')
-    assert.equal(await countReservations(tableA.id, date), 2)
+    assert.equal(await countReservations(tableA.id, date), 1)
   })
 
   await test('TC-08c meja berbeda pada waktu yang sama diperbolehkan', async () => {
@@ -448,54 +464,82 @@ async function main() {
     const otherTable = await createReservation(clientB, {
       p_reservation_date: date,
       p_start_time: '19:00',
-      p_table_id: tableB.id,
+      p_table_ids: [tableB.id],
     })
 
     assertNoError(otherTable, 'create other table booking')
-    assert.equal(await countReservations(tableB.id, date), 1)
+    const { data: rows, error } = await admin
+      .from('reservations')
+      .select('id')
+      .eq('table_id', tableB.id)
+      .eq('reservation_date', date)
+    assertNoError({ error }, 'count other table reservations')
+    assert.equal(rows.length, 1)
   })
 
   await test('TC-08d tanggal berbeda pada meja dan jam yang sama diperbolehkan', async () => {
     const result = await createReservation(clientA, {
       p_reservation_date: '2099-01-03',
       p_start_time: '19:00',
-      p_table_id: tableA.id,
+      p_table_ids: [tableA.id],
     })
 
     assertNoError(result, 'create booking on another date')
     assert.equal(await countReservations(tableA.id, '2099-01-03'), 1)
   })
 
-  await test('TC-09 dua request paralel tidak menghasilkan double booking', async () => {
-    const date = '2099-01-04'
+  await test('TC-09 dua pelanggan mengajukan pembayaran meja sama bersamaan', async () => {
+    const date = '2099-01-06'
     const [first, second] = await Promise.all([
       createReservation(clientA, {
         p_reservation_date: date,
         p_start_time: '19:00',
-        p_table_id: tableB.id,
+        p_table_ids: [tableB.id],
       }),
       createReservation(clientB, {
         p_reservation_date: date,
         p_start_time: '19:00',
-        p_table_id: tableB.id,
+        p_table_ids: [tableB.id],
+      }),
+    ])
+    assertNoError(first, 'create draft A')
+    assertNoError(second, 'create draft B')
+
+    const [invA, invB] = await Promise.all([
+      admin.from('invoices').select('id').eq('reservation_id', first.data.id).single(),
+      admin.from('invoices').select('id').eq('reservation_id', second.data.id).single(),
+    ])
+
+    const [submitA, submitB] = await Promise.all([
+      clientA.rpc('submit_payment_request', {
+        p_invoice_id: invA.data.id,
+        p_choice: 'dp_50',
+        p_method: 'qris',
+        p_idempotency_key: `v05-parallel-a-${stamp}`,
+        p_proof_path: `${userA.id}/parallel-a.png`,
+      }),
+      clientB.rpc('submit_payment_request', {
+        p_invoice_id: invB.data.id,
+        p_choice: 'dp_50',
+        p_method: 'qris',
+        p_idempotency_key: `v05-parallel-b-${stamp}`,
+        p_proof_path: `${userB.id}/parallel-b.png`,
       }),
     ])
 
-    const successes = [first, second].filter((result) => !result.error)
-    const conflicts = [first, second].filter(
+    const successes = [submitA, submitB].filter((result) => !result.error)
+    const conflicts = [submitA, submitB].filter(
       (result) => result.error?.code === '23P01'
     )
-
-    assert.equal(successes.length, 1, 'harus tepat satu reservasi berhasil')
-    assert.equal(conflicts.length, 1, 'satu request harus kena exclusion constraint')
-    assert.equal(await countReservations(tableB.id, date), 1)
+    assert.equal(successes.length, 1, 'satu pembayaran harus menang')
+    assert.equal(conflicts.length, 1, 'satu pembayaran harus ditolak')
   })
 
   await test('TC-10 subtotal di bawah minimum ditolak dan transaksi rollback', async () => {
     const date = '2099-02-02'
     const result = await createReservation(clientA, {
       p_reservation_date: date,
-      p_table_id: tableC.id,
+      p_table_ids: [tableC.id],
       p_guest_count: 2,
       p_items: [{ menu_item_id: menuByName['Steak Uji'].id, quantity: 1 }],
     })
@@ -509,7 +553,7 @@ async function main() {
     const date = '2099-02-03'
     const result = await createReservation(clientA, {
       p_reservation_date: date,
-      p_table_id: tableC.id,
+      p_table_ids: [tableC.id],
       p_guest_count: 2,
       p_items: [{ menu_item_id: menuByName['Steak Uji'].id, quantity: 2 }],
     })
@@ -522,7 +566,7 @@ async function main() {
     const date = '2099-02-04'
     const result = await createReservation(clientA, {
       p_reservation_date: date,
-      p_table_id: tableC.id,
+      p_table_ids: [tableC.id],
       p_guest_count: 2,
       p_items: [
         {
@@ -541,7 +585,7 @@ async function main() {
     const date = '2099-02-05'
     const result = await createReservation(clientA, {
       p_reservation_date: date,
-      p_table_id: tableD.id,
+      p_table_ids: [tableD.id],
       p_guest_count: 4,
     })
 
@@ -555,7 +599,7 @@ async function main() {
     const result = await createReservation(clientA, {
       p_reservation_date: date,
       p_start_time: '09:00',
-      p_table_id: tableC.id,
+      p_table_ids: [tableC.id],
       p_guest_count: 2,
     })
 
@@ -568,7 +612,7 @@ async function main() {
     const date = '2000-01-01'
     const result = await createReservation(clientA, {
       p_reservation_date: date,
-      p_table_id: tableC.id,
+      p_table_ids: [tableC.id],
       p_guest_count: 2,
     })
 
@@ -582,7 +626,7 @@ async function main() {
       const result = await createReservation(clientA, {
         p_reservation_date: today,
         p_start_time: '00:00',
-        p_table_id: tableC.id,
+        p_table_ids: [tableC.id],
         p_guest_count: 2,
       })
 
@@ -597,7 +641,7 @@ async function main() {
       const created = await createReservation(clientA, {
         p_reservation_date: '2099-02-12',
         p_start_time: '19:00',
-        p_table_id: tableC.id,
+        p_table_ids: [tableC.id],
         p_guest_count: 2,
       })
       assertNoError(created, 'create future reservation for reschedule test')
@@ -625,7 +669,7 @@ async function main() {
     const duration = await createReservation(clientA, {
       p_reservation_date: durationDate,
       p_duration_minutes: 45,
-      p_table_id: tableC.id,
+      p_table_ids: [tableC.id],
       p_guest_count: 2,
     })
     assert.equal(duration.error?.code, '23514')
@@ -635,7 +679,7 @@ async function main() {
     const guests = await createReservation(clientA, {
       p_reservation_date: guestDate,
       p_guest_count: 51,
-      p_table_id: tableC.id,
+      p_table_ids: [tableC.id],
     })
     assert.equal(guests.error?.code, '23514')
     assert.equal(await countReservations(tableC.id, guestDate), 0)
@@ -645,7 +689,7 @@ async function main() {
     const date = '2099-02-09'
     const result = await createReservation(clientA, {
       p_reservation_date: date,
-      p_table_id: tableC.id,
+      p_table_ids: [tableC.id],
       p_guest_count: 2,
       p_items: [
         { menu_item_id: menuByName['Steak Uji'].id, quantity: 1 },
@@ -662,7 +706,7 @@ async function main() {
     const snapshotMenu = menuByName['Menu Snapshot Uji']
     const result = await createReservation(clientA, {
       p_reservation_date: date,
-      p_table_id: tableC.id,
+      p_table_ids: [tableC.id],
       p_guest_count: 2,
       p_items: [{ menu_item_id: snapshotMenu.id, quantity: 3 }],
     })
@@ -711,38 +755,62 @@ async function main() {
     )
   })
 
-  await test('admin dapat membuat reservasi untuk pelanggan terdaftar', async () => {
-    const result = await createReservationForCustomer(clientAdmin, userA.id)
+  await test('invoice dibuat otomatis saat reservasi dibuat', async () => {
+    const { data: invoices, error } = await admin
+      .from('invoices')
+      .select('subtotal, tax_amount, total_amount, dp_amount, payment_status, dp_due_at')
+      .eq('reservation_id', validReservation.id)
 
-    assertNoError(result, 'admin create reservation for customer')
-    assert.equal(result.data.customer_id, userA.id)
-    assert.equal(result.data.status, 'menunggu_validasi')
-
-    const itemsResult = await admin
-      .from('reservation_items')
-      .select('menu_item_id, quantity, unit_price')
-      .eq('reservation_id', result.data.id)
-    assertNoError(itemsResult, 'read admin-created reservation items')
-    assert.equal(itemsResult.data.length, 1)
-    assert.equal(itemsResult.data[0].unit_price, 150000)
+    assertNoError({ error }, 'read auto invoice')
+    assert.equal(invoices.length, 1)
+    assert.equal(invoices[0].subtotal, 300000)
+    assert.equal(invoices[0].tax_amount, 30000)
+    assert.equal(invoices[0].total_amount, 330000)
+    assert.equal(invoices[0].dp_amount, 165000)
+    assert.equal(invoices[0].payment_status, 'belum_dibayar')
+    assert.equal(invoices[0].dp_due_at, null)
   })
 
-  await test('pelanggan tidak bisa memanggil RPC pembuat reservasi admin', async () => {
-    const result = await createReservationForCustomer(clientA, userA.id)
+  await test('admin tidak dapat membuat reservasi', async () => {
+    const result = await createReservation(clientAdmin, {
+      p_reservation_date: '2099-02-21',
+      p_table_ids: [tableA.id],
+    })
     assert.equal(result.error?.code, '42501')
   })
 
-  await test('expire_no_show tidak menyentuh reservasi yang belum lewat jam mulai', async () => {
-    const created = await createReservationForCustomer(clientAdmin, userA.id, {
-      p_reservation_date: '2099-02-21',
+  await test('memilih dua meja yang kapasitasnya pas diterima', async () => {
+    const result = await createReservation(clientA, {
+      p_reservation_date: '2099-02-22',
+      p_table_ids: [tableC.id, tableE.id],
+      p_guest_count: 4,
+    })
+    assertNoError(result, 'create multi-table reservation')
+
+    const { data: rows, error } = await admin
+      .from('reservation_tables')
+      .select('table_id')
+      .eq('reservation_id', result.data.id)
+    assertNoError({ error }, 'read reservation tables')
+    assert.equal(rows.length, 2)
+  })
+
+  await test('memilih meja berlebihan ditolak', async () => {
+    const result = await createReservation(clientA, {
+      p_reservation_date: '2099-02-23',
+      p_table_ids: [tableA.id, tableB.id],
+      p_guest_count: 4,
+    })
+    assert.equal(result.error?.code, '23514')
+    assert.match(result.error.message, /berlebihan/i)
+  })
+
+  await test('expire_no_show tidak menyentuh draft yang belum lewat jam mulai', async () => {
+    const created = await createReservation(clientA, {
+      p_reservation_date: '2099-02-24',
       p_start_time: '19:00',
     })
-    assertNoError(created, 'create future reservation for no-show test')
-
-    const approved = await clientAdmin.rpc('approve_reservation', {
-      p_reservation_id: created.data.id,
-    })
-    assertNoError(approved, 'approve future reservation')
+    assertNoError(created, 'create future draft')
 
     const expired = await admin.rpc('expire_no_show')
     assertNoError(expired, 'run expire_no_show')
@@ -752,8 +820,8 @@ async function main() {
       .select('status')
       .eq('id', created.data.id)
       .single()
-    assertNoError({ error }, 'read no-show test reservation')
-    assert.equal(current.status, 'dikonfirmasi')
+    assertNoError({ error }, 'read draft status')
+    assert.equal(current.status, 'menunggu_pembayaran')
   })
 
   console.log('')

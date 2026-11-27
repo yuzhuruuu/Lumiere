@@ -249,7 +249,7 @@ async function main() {
     start_time: startTime,
     duration_minutes: duration,
     guest_count: guestCount,
-    table_id: table.id,
+    table_ids: [table.id],
     items: [{ menu_item_id: menuItem.id, quantity: 2 }],
     notes: 'Uji API',
   }
@@ -304,12 +304,14 @@ async function main() {
       response.body.reservation.reservation_code,
       /^RSV-\d{6}-\d{5}$/
     )
-    assert.equal(response.body.reservation.status, 'menunggu_validasi')
+    assert.equal(response.body.reservation.status, 'menunggu_pembayaran')
     assert.equal(response.body.items.length, 1)
     assert.equal(response.body.items[0].quantity, 2)
     assert.equal(response.body.items[0].unit_price, 150000)
     assert.equal(response.body.items[0].subtotal, 300000)
-    assert.equal(response.body.bill.source, 'estimate')
+    assert.equal(response.body.bill.source, 'invoice')
+    assert.ok(response.body.invoice)
+    assert.equal(response.body.invoice.payment_status, 'belum_dibayar')
     assert.equal(response.body.bill.subtotal, 300000)
     assert.equal(response.body.bill.tax_amount, 30000)
     assert.equal(response.body.bill.total_amount, 330000)
@@ -331,7 +333,23 @@ async function main() {
     assert.equal(response.body.reservation.barcode_data.type, 'reservation')
   })
 
-  await test('meja yang sudah dipesan hilang dari daftar ketersediaan (lintas pelanggan)', async () => {
+  await test('meja terkunci setelah bukti dikirim (lintas pelanggan)', async () => {
+    // PRD v0.5: draft belum mengunci meja; kunci terjadi saat bukti diunggah.
+    const submit = await clientA.rpc('submit_payment_request', {
+      p_invoice_id: (
+        await admin
+          .from('invoices')
+          .select('id')
+          .eq('reservation_id', createdReservation.id)
+          .single()
+      ).data.id,
+      p_choice: 'dp_50',
+      p_method: 'transfer',
+      p_idempotency_key: `v05-api-lock-${stamp}`,
+      p_proof_path: `${userAResult.data.user.id}/api-lock.png`,
+    })
+    assertNoError(submit, 'submit payment proof')
+
     const response = await request('/api/reservations/check-availability', {
       method: 'POST',
       cookie: cookieA,
@@ -369,15 +387,30 @@ async function main() {
     )
   })
 
-  await test('benturan jadwal lewat API menghasilkan 409', async () => {
-    const response = await request('/api/reservations', {
+  await test('pembayaran atas meja yang sudah dikunci ditolak', async () => {
+    const second = await request('/api/reservations', {
       method: 'POST',
-      cookie: cookieA,
-      body: payload,
+      cookie: cookieB,
+      body: { ...payload, reservation_date: date },
+    })
+    assert.equal(second.status, 201)
+
+    const { data: invoice } = await admin
+      .from('invoices')
+      .select('id')
+      .eq('reservation_id', second.body.reservation.id)
+      .single()
+
+    const blocked = await clientB.rpc('submit_payment_request', {
+      p_invoice_id: invoice.id,
+      p_choice: 'dp_50',
+      p_method: 'qris',
+      p_idempotency_key: `v05-api-conflict-${stamp}`,
+      p_proof_path: `${userBResult.data.user.id}/api-conflict.png`,
     })
 
-    assert.equal(response.status, 409)
-    assert.match(response.body.error, /sudah dipesan/i)
+    assert.match(blocked.error?.code || '', /23P01/)
+    assert.match(blocked.error.message, /dikunci pelanggan lain/i)
   })
 
   await test('kapasitas tamu lewat API ditolak dengan pesan jelas', async () => {
@@ -394,7 +427,7 @@ async function main() {
     assert.equal(response.status, 422)
     assert.match(response.body.error, /kapasitas/i)
     assert.equal(response.body.details.guest_count, 5)
-    assert.equal(response.body.details.table_capacity, 4)
+    assert.equal(response.body.details.total_capacity, 4)
   })
 
   await test('minimum pembelian lewat API menampilkan kekurangan', async () => {
@@ -451,29 +484,24 @@ async function main() {
     assert.equal(response.status, 404)
   })
 
-  await test('admin dapat membuat reservasi untuk pelanggan lewat API', async () => {
+  await test('admin tidak dapat membuat reservasi lewat API', async () => {
     const response = await request('/api/reservations', {
       method: 'POST',
       cookie: cookieAdmin,
-      body: {
-        ...payload,
-        customer_id: userAResult.data.user.id,
-        reservation_date: '2099-06-10',
-      },
+      body: { ...payload, reservation_date: '2099-06-10' },
     })
 
-    assert.equal(response.status, 201)
-    assert.equal(response.body.reservation.customer_id, userAResult.data.user.id)
+    assert.equal(response.status, 403)
   })
 
-  await test('admin wajib memilih pelanggan', async () => {
-    const response = await request('/api/reservations', {
-      method: 'POST',
+  await test('endpoint validasi staf sudah dinonaktifkan', async () => {
+    const response = await request(`/api/staff/reservations/${createdReservation.id}/validate`, {
+      method: 'PATCH',
       cookie: cookieAdmin,
-      body: { ...payload, customer_id: undefined, reservation_date: '2099-06-11' },
+      body: { action: 'approve' },
     })
 
-    assert.equal(response.status, 400)
+    assert.equal(response.status, 410)
   })
 
   console.log('')

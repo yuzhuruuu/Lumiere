@@ -11,6 +11,8 @@ import { preflightReservation } from '@/lib/reservations/preflight'
 import { mapCreateReservationError } from '@/lib/reservations/errors'
 
 const ALLOWED_STATUS = [
+  'menunggu_pembayaran',
+  'menunggu_verifikasi',
   'menunggu_validasi',
   'dikonfirmasi',
   'check_in',
@@ -25,12 +27,9 @@ export async function POST(request) {
   const supabase = await createClient()
   
   try {
-    // 1. Cek login + role.
-    // Pelanggan membuat reservasi atas nama dirinya sendiri.
-    // Admin membuat reservasi atas nama pelanggan terdaftar (customer_id wajib).
-    const auth = await requireRole(supabase, ['pelanggan', 'admin'])
+    // 1. Cek login + role. PRD v0.5: hanya pelanggan yang membuat reservasi.
+    const auth = await requireRole(supabase, ['pelanggan'])
     if (auth.error) return auth.error
-    const isAdmin = auth.profile.role === 'admin'
     
     // 2. Validasi input
     const body = await request.json()
@@ -54,46 +53,12 @@ export async function POST(request) {
       start_time,
       duration_minutes,
       guest_count,
-      table_id,
+      table_ids,
       items,
       notes,
-      customer_id,
     } = parsed.data
 
-    if (isAdmin && !customer_id) {
-      return NextResponse.json(
-        { error: 'Admin wajib memilih pelanggan untuk reservasi ini' },
-        { status: 400 }
-      )
-    }
-    if (!isAdmin && customer_id) {
-      return NextResponse.json(
-        { error: 'Pelanggan tidak boleh mengirim ID pelanggan lain' },
-        { status: 400 }
-      )
-    }
 
-    if (isAdmin) {
-      const { data: customer, error: customerError } = await supabase
-        .from('profiles')
-        .select('id, role, is_active')
-        .eq('id', customer_id)
-        .maybeSingle()
-
-      if (customerError || !customer) {
-        return NextResponse.json(
-          { error: 'Pelanggan tidak ditemukan' },
-          { status: 404 }
-        )
-      }
-      if (customer.role !== 'pelanggan' || !customer.is_active) {
-        return NextResponse.json(
-          { error: 'Reservasi hanya bisa dibuat untuk pelanggan yang aktif' },
-          { status: 422 }
-        )
-      }
-    }
-    
     // 3. Validasi awal: tanggal/jam, meja, kapasitas, jam operasional, menu,
     //    dan minimum pembelian. Database tetap memeriksa ulang saat COMMIT.
     const preflight = await preflightReservation(supabase, parsed.data)
@@ -119,17 +84,12 @@ export async function POST(request) {
       p_start_time: start_time,
       p_duration_minutes: duration_minutes,
       p_guest_count: guest_count,
-      p_table_id: table_id,
+      p_table_ids: table_ids,
       p_items: items,
       p_notes: notes || null,
     }
 
-    const { data, error } = isAdmin
-      ? await supabase.rpc('create_reservation_for_customer', {
-          p_customer_id: customer_id,
-          ...rpcParams,
-        })
-      : await supabase.rpc('create_reservation', rpcParams)
+    const { data, error } = await supabase.rpc('create_reservation', rpcParams)
     
     if (error) {
       console.error('create_reservation error:', error)
@@ -144,7 +104,8 @@ export async function POST(request) {
     
     // 5. Hitung rincian tagihan dari item yang benar-benar tersimpan di database.
     //    Subtotal sudah dihitung trigger dari harga menu, bukan dari client.
-    const [{ data: createdItems }, { data: billConfig }] = await Promise.all([
+    const [{ data: createdItems }, { data: billConfig }, { data: invoice }] =
+      await Promise.all([
       supabase
         .from('reservation_items')
         .select('id, menu_item_id, quantity, unit_price, subtotal')
@@ -154,6 +115,11 @@ export async function POST(request) {
         .select('tax_percentage, dp_percentage')
         .eq('id', 1)
         .single(),
+      supabase
+        .from('invoices')
+        .select('id, invoice_number, subtotal, tax_amount, total_amount, dp_amount, payment_status, dp_due_at')
+        .eq('reservation_id', data.id)
+        .maybeSingle(),
     ])
 
     const subtotal = (createdItems || []).reduce(
@@ -179,9 +145,18 @@ export async function POST(request) {
           subtotal: parseFloat(item.subtotal),
         })),
         bill: {
-          source: 'estimate',
+          source: 'invoice',
           ...bill,
         },
+        invoice: invoice
+          ? {
+              ...invoice,
+              subtotal: parseFloat(invoice.subtotal),
+              tax_amount: parseFloat(invoice.tax_amount),
+              total_amount: parseFloat(invoice.total_amount),
+              dp_amount: parseFloat(invoice.dp_amount),
+            }
+          : null,
       },
       { status: 201 }
     )
