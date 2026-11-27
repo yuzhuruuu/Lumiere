@@ -35,7 +35,6 @@ import type {
 import {
   ArrowLeft,
   CheckCircle2,
-  XCircle,
   AlertCircle,
   Receipt,
   Utensils,
@@ -65,8 +64,6 @@ export default function StaffReservationDetailPage() {
   } | null>(null);
 
   // Rejection modal/box state
-  const [showRejectBox, setShowRejectBox] = useState(false);
-  const [rejectionReason, setRejectionReason] = useState("");
 
   // Table reassignment state
   const [newTableId, setNewTableId] = useState<number | "">("");
@@ -155,59 +152,7 @@ export default function StaffReservationDetailPage() {
     loadData();
   }, [params.id]);
 
-  // PRD v0.4: approve_reservation membuat status, invoice, dan batas DP
-  // dalam satu transaksi. Order dapur dibuat saat check-in.
-  const handleApprove = async () => {
-    if (!reservation) return;
-    setBusy(true);
-    setFeedback(null);
-
-    const { error } = await supabase.rpc("approve_reservation", {
-      p_reservation_id: reservation.id,
-    });
-
-    if (error) {
-      setFeedback({ type: "error", text: translateDbError(error) });
-    } else {
-      setFeedback({
-        type: "success",
-        text: "Reservasi disetujui. Tagihan dan batas bayar DP sudah dibuat!",
-      });
-    }
-
-    await loadData();
-    setBusy(false);
-  };
-
-  // Reject reservation with reason (FR-16)
-  const handleReject = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!reservation || !rejectionReason.trim()) return;
-    setBusy(true);
-    setFeedback(null);
-
-    const { error } = await supabase
-      .from("reservations")
-      .update({
-        status: "ditolak",
-        rejection_reason: rejectionReason.trim(),
-        validated_by: staffId,
-        validated_at: new Date().toISOString(),
-      })
-      .eq("id", reservation.id);
-
-    if (error) {
-      setFeedback({ type: "error", text: translateDbError(error) });
-    } else {
-      setShowRejectBox(false);
-      setFeedback({
-        type: "success",
-        text: "Reservasi berhasil ditolak dan alasan penolakan tersimpan.",
-      });
-      await loadData();
-    }
-    setBusy(false);
-  };
+  // PRD v0.5: tidak ada persetujuan/penolakan reservasi oleh staf.
 
   // Update reservation lifecycle status (FR-18)
   const handleStatusTransition = async (nextStatus: ReservationStatus) => {
@@ -426,27 +371,16 @@ export default function StaffReservationDetailPage() {
 
           {/* Action Buttons based on Status */}
           <div className="flex flex-wrap items-center gap-2.5">
-            {reservation.status === "menunggu_validasi" && (
-              <>
-                <button
-                  type="button"
-                  onClick={handleApprove}
-                  disabled={busy}
-                  className="btn-primary"
-                >
-                  <CheckCircle2 className="w-4 h-4" />
-                  Setujui & Terbitkan Tagihan
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setShowRejectBox(!showRejectBox)}
-                  disabled={busy}
-                  className="px-4 py-2.5 rounded-xl bg-rose-500/15 hover:bg-rose-500/25 border border-rose-500/30 text-rose-300 text-sm font-semibold inline-flex items-center gap-1.5"
-                >
-                  <XCircle className="w-4 h-4" />
-                  Tolak
-                </button>
-              </>
+            {reservation.status === "menunggu_pembayaran" && (
+              <span className="px-3 py-1.5 rounded-full bg-amber-500/15 border border-amber-500/30 text-amber-300 text-xs font-semibold">
+                Menunggu pembayaran pelanggan
+              </span>
+            )}
+
+            {reservation.status === "menunggu_verifikasi" && (
+              <span className="px-3 py-1.5 rounded-full bg-blue-500/15 border border-blue-500/30 text-blue-300 text-xs font-semibold">
+                Menunggu verifikasi bukti pembayaran
+              </span>
             )}
 
             {reservation.status === "dikonfirmasi" && (
@@ -492,42 +426,6 @@ export default function StaffReservationDetailPage() {
             )}
           </div>
         </div>
-
-        {/* Rejection Form */}
-        {showRejectBox && reservation.status === "menunggu_validasi" && (
-          <form
-            onSubmit={handleReject}
-            className="p-4 rounded-xl bg-rose-500/10 border border-rose-500/30 space-y-3"
-          >
-            <label className="block text-xs font-semibold text-rose-200">
-              Alasan Penolakan (Wajib diisi) *
-            </label>
-            <input
-              type="text"
-              required
-              value={rejectionReason}
-              onChange={(e) => setRejectionReason(e.target.value)}
-              placeholder="Contoh: Kapasitas area penuh untuk jadwal tersebut."
-              className="input-dark"
-            />
-            <div className="flex justify-end gap-2">
-              <button
-                type="button"
-                onClick={() => setShowRejectBox(false)}
-                className="btn-secondary text-xs"
-              >
-                Batal
-              </button>
-              <button
-                type="submit"
-                disabled={busy || !rejectionReason.trim()}
-                className="px-4 py-2 rounded-xl bg-rose-600 hover:bg-rose-500 text-white text-xs font-semibold"
-              >
-                Konfirmasi Penolakan
-              </button>
-            </div>
-          </form>
-        )}
 
         {/* Schedule & Table Grid */}
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 pt-4 border-t border-white/10 text-sm">
@@ -697,8 +595,8 @@ export default function StaffReservationDetailPage() {
           {!invoice ? (
             <div className="p-5 rounded-xl bg-obsidian-900 border border-white/10 text-xs text-lumiere-muted space-y-3">
               <p>
-                Tagihan belum tersedia. Setujui reservasi terlebih dahulu untuk
-                menerbitkan tagihan otomatis.
+                Tagihan otomatis belum tersedia. Tagihan dibuat sistem saat
+                reservasi dibuat pelanggan.
               </p>
               {["dikonfirmasi", "check_in", "selesai"].includes(
                 reservation.status

@@ -21,7 +21,10 @@ function createSupabaseMock({
   return {
     from(tableName) {
       const resultByTable = {
-        dining_tables: { data: table, error: null },
+        dining_tables: {
+          data: table ? (Array.isArray(table) ? table : [table]) : null,
+          error: null,
+        },
         operating_hours: { data: hours, error: null },
         menu_items: { data: menuItems, error: null },
         restaurant_profile: { data: profile, error: null },
@@ -54,7 +57,7 @@ function payload(overrides = {}) {
     start_time: '19:00',
     duration_minutes: 120,
     guest_count: 4,
-    table_id: 1,
+    table_ids: [1],
     items: [{ menu_item_id: 1, quantity: 2 }],
     ...overrides,
   }
@@ -103,7 +106,7 @@ describe('preflightReservation', () => {
     expect(result.error.status).toBe(422)
     expect(result.error.body.details).toEqual({
       guest_count: 5,
-      table_capacity: 4,
+      total_capacity: 4,
     })
   })
 

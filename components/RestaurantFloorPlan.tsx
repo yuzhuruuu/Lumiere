@@ -21,19 +21,19 @@ import {
 
 interface RestaurantFloorPlanProps {
   tables: DiningTable[];
-  selectedTableId: number | null;
+  selectedTableIds: number[];
   occupiedTableIds: number[];
   guestCount: number;
-  onSelectTable: (tableId: number) => void;
+  onToggleTable: (tableId: number) => void;
   onContinue?: () => void;
 }
 
 export default function RestaurantFloorPlan({
   tables,
-  selectedTableId,
+  selectedTableIds,
   occupiedTableIds,
   guestCount,
-  onSelectTable,
+  onToggleTable,
   onContinue,
 }: RestaurantFloorPlanProps) {
   const [activeAreaFilter, setActiveAreaFilter] = useState<string>("ALL");
@@ -44,7 +44,11 @@ export default function RestaurantFloorPlan({
     new Set(tables.map((t) => t.area || "Indoor").filter(Boolean))
   );
 
-  const selectedTable = tables.find((t) => t.id === selectedTableId);
+  const selectedTables = tables.filter((t) => selectedTableIds.includes(t.id));
+  const selectedCapacity = selectedTables.reduce(
+    (total, table) => total + table.capacity,
+    0
+  );
 
   // Klasifikasi meja berdasarkan area
   const vipTables = tables.filter(
@@ -213,9 +217,9 @@ export default function RestaurantFloorPlan({
                         key={tbl.id}
                         table={tbl}
                         guestCount={guestCount}
-                        isSelected={selectedTableId === tbl.id}
+                        isSelected={selectedTableIds.includes(tbl.id)}
                         isOccupied={occupiedTableIds.includes(tbl.id)}
-                        onSelect={() => onSelectTable(tbl.id)}
+                        onSelect={() => onToggleTable(tbl.id)}
                       />
                     ))}
                   </div>
@@ -248,9 +252,9 @@ export default function RestaurantFloorPlan({
                             key={tbl.id}
                             table={tbl}
                             guestCount={guestCount}
-                            isSelected={selectedTableId === tbl.id}
+                            isSelected={selectedTableIds.includes(tbl.id)}
                             isOccupied={occupiedTableIds.includes(tbl.id)}
-                            onSelect={() => onSelectTable(tbl.id)}
+                            onSelect={() => onToggleTable(tbl.id)}
                           />
                         ))}
                       </div>
@@ -278,9 +282,9 @@ export default function RestaurantFloorPlan({
                             key={tbl.id}
                             table={tbl}
                             guestCount={guestCount}
-                            isSelected={selectedTableId === tbl.id}
+                            isSelected={selectedTableIds.includes(tbl.id)}
                             isOccupied={occupiedTableIds.includes(tbl.id)}
-                            onSelect={() => onSelectTable(tbl.id)}
+                            onSelect={() => onToggleTable(tbl.id)}
                           />
                         ))}
                       </div>
@@ -311,9 +315,9 @@ export default function RestaurantFloorPlan({
                         key={tbl.id}
                         table={tbl}
                         guestCount={guestCount}
-                        isSelected={selectedTableId === tbl.id}
+                        isSelected={selectedTableIds.includes(tbl.id)}
                         isOccupied={occupiedTableIds.includes(tbl.id)}
-                        onSelect={() => onSelectTable(tbl.id)}
+                        onSelect={() => onToggleTable(tbl.id)}
                       />
                     ))}
                   </div>
@@ -332,9 +336,9 @@ export default function RestaurantFloorPlan({
                       key={tbl.id}
                       table={tbl}
                       guestCount={guestCount}
-                      isSelected={selectedTableId === tbl.id}
+                      isSelected={selectedTableIds.includes(tbl.id)}
                       isOccupied={occupiedTableIds.includes(tbl.id)}
-                      onSelect={() => onSelectTable(tbl.id)}
+                      onSelect={() => onToggleTable(tbl.id)}
                     />
                   ))}
                 </div>
@@ -353,17 +357,16 @@ export default function RestaurantFloorPlan({
                   activeAreaFilter.toLowerCase()
             )
             .map((tbl) => {
-              const capacityOk = tbl.capacity >= guestCount;
               const isOccupied = occupiedTableIds.includes(tbl.id);
-              const disabled = !capacityOk || isOccupied;
-              const isSelected = selectedTableId === tbl.id;
+              const disabled = isOccupied;
+              const isSelected = selectedTableIds.includes(tbl.id);
 
               return (
                 <button
                   key={tbl.id}
                   type="button"
                   disabled={disabled}
-                  onClick={() => onSelectTable(tbl.id)}
+                  onClick={() => onToggleTable(tbl.id)}
                   className={`p-4 rounded-2xl border text-left transition ${
                     isSelected
                       ? "bg-lumiere-gold/20 border-lumiere-gold ring-2 ring-lumiere-gold/40 shadow-lg"
@@ -387,8 +390,6 @@ export default function RestaurantFloorPlan({
                   <div className="mt-2 text-[11px] font-medium">
                     {isOccupied ? (
                       <span className="text-rose-400">Reserved</span>
-                    ) : !capacityOk ? (
-                      <span className="text-amber-400">Under Capacity</span>
                     ) : (
                       <span className="text-emerald-400">Available</span>
                     )}
@@ -400,24 +401,33 @@ export default function RestaurantFloorPlan({
       )}
 
       {/* CINEMA-STYLE SELECTED TABLE FLOATING / BOTTOM CARD */}
-      {selectedTable ? (
+      {selectedTables.length > 0 ? (
         <div className="p-4 sm:p-5 rounded-2xl bg-gradient-to-r from-obsidian-900 via-obsidian-850 to-obsidian-900 border border-lumiere-gold/40 shadow-xl shadow-lumiere-gold/10 flex flex-col sm:flex-row items-center justify-between gap-4">
           <div className="flex items-center gap-4 w-full sm:w-auto">
             <div className="w-12 h-12 rounded-xl bg-lumiere-gold/20 border border-lumiere-gold/40 flex items-center justify-center text-lumiere-gold font-bold text-lg font-serif shrink-0">
-              {selectedTable.code}
+              {selectedTables.length}
             </div>
             <div>
               <div className="flex items-center gap-2">
                 <span className="text-sm font-bold text-lumiere-cream">
-                  Table {selectedTable.code} Selected
+                  {selectedTables.map((table) => table.code).join(", ")}
                 </span>
                 <span className="px-2 py-0.5 rounded text-[10px] font-medium bg-lumiere-gold/15 text-lumiere-gold border border-lumiere-gold/30">
-                  {selectedTable.area || "Indoor"}
+                  {selectedTables.length} Meja
                 </span>
               </div>
               <p className="text-xs text-lumiere-muted mt-0.5">
-                Capacity: Max. <strong>{selectedTable.capacity} Guests</strong>{" "}
-                · Your Party: <strong>{guestCount} Guests</strong> (Fits)
+                Total kapasitas <strong>{selectedCapacity} kursi</strong> · Tamu:{" "}
+                <strong>{guestCount}</strong>
+                {selectedCapacity < guestCount ? (
+                  <span className="text-rose-400"> · Kapasitas kurang</span>
+                ) : selectedTables.some(
+                    (table) => selectedCapacity - table.capacity >= guestCount
+                  ) ? (
+                  <span className="text-amber-400"> · Pilihan berlebihan</span>
+                ) : (
+                  <span className="text-emerald-400"> · Sesuai</span>
+                )}
               </p>
             </div>
           </div>
@@ -463,7 +473,8 @@ function TableItem({
   onSelect,
 }: TableItemProps) {
   const capacityOk = table.capacity >= guestCount;
-  const disabled = isOccupied || !capacityOk;
+  // PRD v0.5: meja kecil boleh dipilih bersama meja lain selama total cukup.
+  const disabled = isOccupied;
 
   // Warna status kursi
   const chairColor = isSelected
@@ -477,8 +488,6 @@ function TableItem({
     ? "bg-gradient-to-br from-lumiere-gold to-amber-500 text-obsidian-950 font-bold shadow-xl shadow-lumiere-gold/40 ring-4 ring-lumiere-gold/30 scale-105"
     : isOccupied
     ? "bg-rose-950/40 border-rose-900/50 text-rose-400 opacity-60 cursor-not-allowed"
-    : !capacityOk
-    ? "bg-obsidian-950/70 border-white/5 text-lumiere-muted/40 opacity-40 cursor-not-allowed"
     : "bg-obsidian-850 border-white/15 text-lumiere-cream hover:border-lumiere-gold hover:shadow-lg hover:shadow-lumiere-gold/20 hover:scale-105";
 
   // Render kursi berdasarkan kapasitas meja
@@ -669,7 +678,7 @@ function TableItem({
   } Guests`;
   if (isOccupied) tooltipText += " · Reserved for this time";
   else if (!capacityOk)
-    tooltipText += ` · Under capacity (Party size: ${guestCount})`;
+    tooltipText += ` · Kapasitas ${table.capacity}, dapat digabung dengan meja lain`;
   else tooltipText += " · Available (Click to select)";
 
   return (

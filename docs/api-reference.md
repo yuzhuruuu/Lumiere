@@ -15,7 +15,7 @@ otomatis terautentikasi.
 |---|---|
 | Anonim | Endpoint publik (restoran, menu, meja) |
 | `pelanggan` | Reservasi sendiri, profil sendiri, batalkan reservasi sendiri |
-| `staf` | Semua reservasi, check-in, invoice, pembayaran, status pesanan |
+| `staf` | Semua reservasi, verifikasi pembayaran, check-in, status pesanan, edit terbatas |
 | `admin` | Semua akses staf + CRUD menu/meja/jam operasional + user + laporan |
 
 Semua pemeriksaan role dilakukan **di server** (`lib/auth/require-role.js`).
@@ -23,8 +23,10 @@ Menyembunyikan tombol di UI saja tidak cukup. Akun dengan `is_active = false`
 ditolak saat login, saat membuka dashboard, dan di semua endpoint API.
 
 Reservasi memakai aturan transisi status dari database:
-`menunggu_validasi → dikonfirmasi/ditolak/dibatalkan`,
+`menunggu_pembayaran → menunggu_verifikasi/dibatalkan`,
+`menunggu_verifikasi → dikonfirmasi/menunggu_pembayaran/dibatalkan`,
 `dikonfirmasi → check_in/tidak_hadir/dibatalkan`, `check_in → selesai`.
+PRD v0.5 menghapus persetujuan/penolakan reservasi oleh staf.
 
 Status `tidak_hadir` juga bisa terjadi otomatis: reservasi `dikonfirmasi` yang
 lewat 30 menit dari jam mulai (`no_show_grace_minutes`) ditandai tidak hadir;
@@ -107,7 +109,7 @@ dibaca; tidak ada data kontak pelanggan yang dikembalikan.
 
 ```json
 {
-  "table_id": 9201,
+  "table_ids": [9201],
   "reservation_date": "2026-11-20",
   "start_time": "19:00",
   "duration_minutes": 120,
@@ -143,7 +145,7 @@ Untuk admin, tambahkan `"customer_id": "uuid-profil-pelanggan"` ke body di atas.
   "reservation": {
     "id": "uuid",
     "reservation_code": "RSV-261118-00001",
-    "status": "menunggu_validasi"
+    "status": "menunggu_pembayaran"
   },
   "items": [
     {
@@ -167,8 +169,8 @@ Untuk admin, tambahkan `"customer_id": "uuid-profil-pelanggan"` ke body di atas.
 ```
 
 - Harga item dan subtotal berasal dari trigger database, bukan dari client.
-  Angka resmi tetap dihitung database saat `generate_invoice`; setelah invoice
-  ada, detail reservasi memakai `bill.source: "invoice"`.
+  Invoice dibuat otomatis oleh sistem dalam transaksi yang sama dengan
+  reservasi, jadi response sudah memuat `invoice` dan `bill.source: "invoice"`.
 - Error `23P01` → jadwal bentrok (`409`); `23514` → aturan reservasi/minimum
   order (`422`); `42501`/`28000` → akses ditolak; input tidak valid → `400`
   dengan `details` per field.
@@ -179,17 +181,18 @@ Untuk admin, tambahkan `"customer_id": "uuid-profil-pelanggan"` ke body di atas.
 |---|---|---|
 | GET | `/api/reservations` | Reservasi milik sendiri (staf/admin: semua) |
 | GET | `/api/reservations/[id]` | Detail + item + `bill` + invoice + pembayaran + riwayat status + `barcode_data`; `display_status` berisi label turunan untuk pelanggan |
-| PATCH | `/api/reservations/[id]/cancel` | Batalkan reservasi sendiri (`menunggu_validasi`/`dikonfirmasi`) |
+| PATCH | `/api/reservations/[id]/cancel` | Batalkan reservasi (`menunggu_pembayaran`/`menunggu_verifikasi`/`dikonfirmasi`) |
+| PATCH | `/api/reservations/[id]/change-table` | Ganti meja saat masih `menunggu_pembayaran` |
 
-`display_status` pada detail adalah label turunan (PRD v0.4 4.5):
+`display_status` pada detail adalah label turunan (PRD v0.5 4.5):
 
 ```text
-Menunggu Persetujuan → Menunggu DP → Verifikasi Pembayaran → Terkonfirmasi
+Menunggu Pembayaran → Menunggu Verifikasi → Terkonfirmasi → Check-in → Selesai
 ```
 
-Jika bukti ditolak, label kembali ke **Menunggu DP** dengan batas bayar baru.
-Status akhir (`Ditolak`/`Dibatalkan`/`Tidak Hadir`/`Selesai`) mengambil status
-reservasi. Ini bukan status database baru.
+Jika bukti ditolak, label kembali ke **Menunggu Pembayaran**.
+Status akhir (`Dibatalkan`/`Tidak Hadir`/`Selesai`) mengambil status reservasi.
+Ini bukan status database baru.
 
 Body pembatalan (opsional):
 
@@ -221,8 +224,9 @@ Body pembatalan (opsional):
 | Method | Path | Keterangan |
 |---|---|---|
 | GET | `/api/staff/reservations` | Semua reservasi; filter `status`, `date`, `search`, `limit`, `offset` |
-| PATCH | `/api/staff/reservations/[id]/validate` | Setujui/tolak; approve memakai `approve_reservation` (invoice + batas DP sekaligus) |
-| PATCH | `/api/staff/reservations/[id]/reschedule` | Ubah tanggal/jam/durasi/tamu/meja sebelum check-in |
+| PATCH | `/api/staff/reservations/[id]/validate` | **Dinonaktifkan (`410`)** — PRD v0.5 menghapus approval staf |
+| PATCH | `/api/staff/reservations/[id]/edit` | Edit terbatas (jadwal/tamu/meja/menu) dengan alasan wajib |
+| PATCH | `/api/staff/reservations/[id]/reschedule` | Legacy; gunakan `/edit` pada alur v0.5 |
 | PATCH | `/api/staff/reservations/[id]/check-in` | Check-in tamu / tandai tidak hadir |
 | PATCH | `/api/staff/reservations/[id]/complete` | Selesaikan reservasi (`check_in → selesai`) |
 | PATCH | `/api/staff/reservations/[id]/move-table` | Pindah meja |
@@ -235,20 +239,11 @@ Body pembatalan (opsional):
 | PATCH | `/api/staff/orders/[id]` | Ubah status pesanan |
 | GET | `/api/staff/summary` | Ringkasan operasional hari ini |
 
-### Validasi reservasi
+### Validasi reservasi (dihapus)
 
-```json
-{ "action": "approve" }
-```
-
-```json
-{ "action": "reject", "rejection_reason": "Meja penuh pada jam tersebut" }
-```
-
-Aksi `approve` memanggil `approve_reservation(...)`: status berubah, invoice
-diterbitkan, dan `dp_due_at` dipasang dalam satu transaksi. Response memuat
-`invoice`. Endpoint lama `POST /api/staff/reservations/[id]/invoice` tetap ada
-untuk data lama, tetapi tidak diperlukan pada alur baru.
+PRD v0.5 tidak mengenal persetujuan/penolakan reservasi oleh staf.
+`PATCH /api/staff/reservations/[id]/validate` mengembalikan `410`. Staf hanya
+memverifikasi bukti pembayaran lewat `PATCH /api/staff/payments/[id]/verify`.
 
 ### Ubah jadwal (reschedule)
 
@@ -262,7 +257,7 @@ Body boleh sebagian:
   "start_time": "20:00",
   "duration_minutes": 120,
   "guest_count": 6,
-  "table_id": 9208,
+  "table_ids": [9208],
   "notes": "Diubah lewat telepon"
 }
 ```
@@ -403,6 +398,8 @@ await fetch('/api/admin/menu/items/9101/photo', { method: 'POST', body: fd })
 |---|---|---|
 | GET/POST | `/api/admin/tables` | Lihat / tambah meja |
 | PATCH/DELETE | `/api/admin/tables/[id]` | Ubah / hapus meja |
+| GET/POST | `/api/admin/table-closures` | Lihat / tutup meja pada rentang waktu |
+| PATCH | `/api/admin/table-closures/[id]/reopen` | Buka kembali meja yang ditutup |
 | GET/PUT | `/api/admin/operating-hours` | Lihat / simpan 7 hari sekaligus |
 
 `PUT /api/admin/operating-hours` menerima **array 7 baris**:

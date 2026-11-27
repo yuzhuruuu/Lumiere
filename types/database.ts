@@ -1,6 +1,8 @@
 export type UserRole = "pelanggan" | "staf" | "admin";
 
 export type ReservationStatus =
+  | "menunggu_pembayaran"
+  | "menunggu_verifikasi"
   | "menunggu_validasi"
   | "dikonfirmasi"
   | "ditolak"

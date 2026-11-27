@@ -1,51 +1,37 @@
 import { describe, it, expect } from 'vitest'
 import { getDisplayStatus } from '../../lib/reservations/display-status'
 
-describe('getDisplayStatus', () => {
-  it('menampilkan Menunggu Persetujuan sebelum divalidasi', () => {
-    expect(getDisplayStatus({ status: 'menunggu_validasi' })).toBe(
-      'Menunggu Persetujuan'
+describe('getDisplayStatus (PRD v0.5)', () => {
+  it('menampilkan Menunggu Pembayaran untuk draft', () => {
+    expect(getDisplayStatus({ status: 'menunggu_pembayaran' })).toBe(
+      'Menunggu Pembayaran'
     )
   })
 
-  it('menampilkan Menunggu DP setelah disetujui tanpa invoice', () => {
-    expect(getDisplayStatus({ status: 'dikonfirmasi' })).toBe('Menunggu DP')
-  })
-
-  it('menampilkan Verifikasi Pembayaran saat ada pengajuan menunggu', () => {
-    expect(
-      getDisplayStatus({
-        status: 'dikonfirmasi',
-        invoice: { payment_status: 'belum_dibayar' },
-        payments: [{ status: 'menunggu' }],
-      })
-    ).toBe('Verifikasi Pembayaran')
+  it('menampilkan Menunggu Verifikasi saat bukti diunggah', () => {
+    expect(getDisplayStatus({ status: 'menunggu_verifikasi' })).toBe(
+      'Menunggu Verifikasi'
+    )
   })
 
   it('menampilkan Terkonfirmasi setelah DP diverifikasi', () => {
-    expect(
-      getDisplayStatus({
-        status: 'dikonfirmasi',
-        invoice: { payment_status: 'dp_dibayar' },
-        payments: [{ status: 'berhasil' }],
-      })
-    ).toBe('Terkonfirmasi')
+    expect(getDisplayStatus({ status: 'dikonfirmasi' })).toBe('Terkonfirmasi')
   })
 
-  it('kembali ke Menunggu DP setelah bukti ditolak', () => {
-    expect(
-      getDisplayStatus({
-        status: 'dikonfirmasi',
-        invoice: { payment_status: 'belum_dibayar' },
-        payments: [{ status: 'gagal' }],
-      })
-    ).toBe('Menunggu DP')
+  it('menampilkan Check-in dan Selesai', () => {
+    expect(getDisplayStatus({ status: 'check_in' })).toBe('Check-in')
+    expect(getDisplayStatus({ status: 'selesai' })).toBe('Selesai')
   })
 
-  it('memakai status akhir reservasi bila sudah ditolak/dibatalkan/tidak hadir/selesai', () => {
-    expect(getDisplayStatus({ status: 'ditolak' })).toBe('Ditolak')
+  it('memakai status akhir untuk dibatalkan/tidak hadir/ditolak', () => {
     expect(getDisplayStatus({ status: 'dibatalkan' })).toBe('Dibatalkan')
     expect(getDisplayStatus({ status: 'tidak_hadir' })).toBe('Tidak Hadir')
-    expect(getDisplayStatus({ status: 'selesai' })).toBe('Selesai')
+    expect(getDisplayStatus({ status: 'ditolak' })).toBe('Ditolak')
+  })
+
+  it('status lama menunggu_validasi dibaca sebagai Menunggu Pembayaran', () => {
+    expect(getDisplayStatus({ status: 'menunggu_validasi' })).toBe(
+      'Menunggu Pembayaran'
+    )
   })
 })

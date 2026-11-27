@@ -69,7 +69,7 @@ export default function ReservasiPage() {
   // Step 2 Table State
   const [occupiedTableIds, setOccupiedTableIds] = useState<number[]>([]);
   const [loadingTables, setLoadingTables] = useState(false);
-  const [selectedTableId, setSelectedTableId] = useState<number | null>(null);
+  const [selectedTableIds, setSelectedTableIds] = useState<number[]>([]);
 
   // Step 3 Cart State: menu_item_id -> quantity
   const [cart, setCart] = useState<Record<number, number>>({});
@@ -77,11 +77,6 @@ export default function ReservasiPage() {
 
   // Step 4 Notes
   const [notes, setNotes] = useState("");
-
-  // Admin membuat reservasi atas nama pelanggan terdaftar
-  const [isAdmin, setIsAdmin] = useState(false);
-  const [customers, setCustomers] = useState<Profile[]>([]);
-  const [selectedCustomerId, setSelectedCustomerId] = useState("");
 
   useEffect(() => {
     async function initData() {
@@ -118,18 +113,12 @@ export default function ReservasiPage() {
         ]);
 
       const profile = profRes.data as Profile | null;
-      const admin = profile?.role === "admin";
-      setIsAdmin(admin);
-
-      if (admin) {
-        const { data: customerData } = await supabase
-          .from("profiles")
-          .select("id, full_name, email, phone, role, is_active")
-          .eq("role", "pelanggan")
-          .eq("is_active", true)
-          .order("full_name", { ascending: true });
-        setCustomers((customerData || []) as Profile[]);
-      } else if (profile) {
+      if (profile?.role !== "pelanggan") {
+        setError(
+          "Hanya akun pelanggan yang dapat membuat reservasi. Gunakan akun pelanggan."
+        );
+      }
+      if (profile) {
         setContactName(profile.full_name || "");
         setContactPhone(profile.phone || "");
         setContactEmail(profile.email || user.email || "");
@@ -146,16 +135,6 @@ export default function ReservasiPage() {
 
     initData();
   }, []);
-
-  const handleCustomerChange = (id: string) => {
-    setSelectedCustomerId(id);
-    const customer = customers.find((c) => c.id === id);
-    if (customer) {
-      setContactName(customer.full_name || "");
-      setContactPhone(customer.phone || "");
-      setContactEmail(customer.email || "");
-    }
-  };
 
   // Operating hours untuk tanggal yang dipilih
   const selectedDayOperatingHour = useMemo(() => {
@@ -221,21 +200,22 @@ export default function ReservasiPage() {
       const json = await res.json();
       const occ: number[] = json.occupiedTableIds || [];
       setOccupiedTableIds(occ);
-      if (selectedTableId && occ.includes(selectedTableId)) {
-        setSelectedTableId(null);
-      }
+      setSelectedTableIds((ids) => ids.filter((id) => !occ.includes(id)));
     } catch {
       setOccupiedTableIds([]);
     } finally {
       setLoadingTables(false);
     }
 
-    // Reset meja jika kapasitas tidak lagi mencukupi
-    if (selectedTableId) {
-      const t = tables.find((tbl) => tbl.id === selectedTableId);
-      if (!t || t.capacity < guestCount) {
-        setSelectedTableId(null);
-      }
+    // Reset pilihan jika total kapasitas tidak lagi tepat.
+    const selected = tables.filter((tbl) => selectedTableIds.includes(tbl.id));
+    const totalCapacity = selected.reduce((sum, tbl) => sum + tbl.capacity, 0);
+    if (
+      selected.length === 0 ||
+      totalCapacity < guestCount ||
+      selected.some((tbl) => totalCapacity - tbl.capacity >= guestCount)
+    ) {
+      setSelectedTableIds([]);
     }
 
     setStep(2);
@@ -279,7 +259,12 @@ export default function ReservasiPage() {
   };
 
   const handleSubmitReservation = async () => {
-    if (!selectedTableId || shortfall > 0 || cartItemsList.length === 0) return;
+    if (
+      selectedTableIds.length === 0 ||
+      shortfall > 0 ||
+      cartItemsList.length === 0
+    )
+      return;
     setSubmitting(true);
     setError(null);
 
@@ -288,28 +273,18 @@ export default function ReservasiPage() {
       quantity: ci.quantity,
     }));
 
-    if (isAdmin && !selectedCustomerId) {
-      setError("Pilih pelanggan terlebih dahulu.");
-      setSubmitting(false);
-      return;
-    }
-
-    const { data, error: rpcError } = await supabase.rpc(
-      isAdmin ? "create_reservation_for_customer" : "create_reservation",
-      {
-        ...(isAdmin ? { p_customer_id: selectedCustomerId } : {}),
-        p_contact_name: contactName.trim(),
-        p_contact_phone: contactPhone.trim(),
-        p_contact_email: contactEmail.trim(),
-        p_reservation_date: reservationDate,
-        p_start_time: startTime,
-        p_duration_minutes: durationMinutes,
-        p_guest_count: guestCount,
-        p_table_id: selectedTableId,
-        p_items: payloadItems,
-        p_notes: notes.trim() || null,
-      }
-    );
+    const { data, error: rpcError } = await supabase.rpc("create_reservation", {
+      p_contact_name: contactName.trim(),
+      p_contact_phone: contactPhone.trim(),
+      p_contact_email: contactEmail.trim(),
+      p_reservation_date: reservationDate,
+      p_start_time: startTime,
+      p_duration_minutes: durationMinutes,
+      p_guest_count: guestCount,
+      p_table_ids: selectedTableIds,
+      p_items: payloadItems,
+      p_notes: notes.trim() || null,
+    });
 
     if (rpcError || !data) {
       setError(translateDbError(rpcError));
@@ -320,7 +295,11 @@ export default function ReservasiPage() {
     router.push(`/riwayat/${data.id}?created=1`);
   };
 
-  const selectedTable = tables.find((t) => t.id === selectedTableId) || null;
+  const selectedTables = tables.filter((t) => selectedTableIds.includes(t.id));
+  const selectedCapacity = selectedTables.reduce(
+    (sum, table) => sum + table.capacity,
+    0
+  );
 
   const filteredMenus = useMemo(() => {
     if (activeCategory === "all") return menus;
@@ -406,30 +385,6 @@ export default function ReservasiPage() {
           <h2 className="font-serif text-xl font-bold text-lumiere-cream">
             1. Identitas Pemesan & Jadwal Kunjungan
           </h2>
-
-          {isAdmin && (
-            <div>
-              <label className="block text-xs font-medium text-lumiere-muted mb-1.5">
-                Buat reservasi untuk pelanggan *
-              </label>
-              <select
-                value={selectedCustomerId}
-                onChange={(e) => handleCustomerChange(e.target.value)}
-                className="input-dark"
-              >
-                <option value="">— Pilih pelanggan —</option>
-                {customers.map((customer) => (
-                  <option key={customer.id} value={customer.id}>
-                    {customer.full_name} · {customer.email}
-                  </option>
-                ))}
-              </select>
-              <p className="mt-1.5 text-[11px] text-lumiere-muted">
-                Sebagai admin, reservasi dibuat atas nama pelanggan yang dipilih.
-                Data kontak di bawah akan diisi otomatis.
-              </p>
-            </div>
-          )}
 
           <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
             <div>
@@ -600,12 +555,34 @@ export default function ReservasiPage() {
 
           <RestaurantFloorPlan
             tables={tables}
-            selectedTableId={selectedTableId}
+            selectedTableIds={selectedTableIds}
             occupiedTableIds={occupiedTableIds}
             guestCount={guestCount}
-            onSelectTable={(tableId) => {
+            onToggleTable={(tableId) => {
               setError(null);
-              setSelectedTableId(tableId);
+              setSelectedTableIds((ids) => {
+                const next = ids.includes(tableId)
+                  ? ids.filter((id) => id !== tableId)
+                  : [...ids, tableId];
+                const capacity = tables
+                  .filter((t) => next.includes(t.id))
+                  .reduce((sum, t) => sum + t.capacity, 0);
+                if (
+                  next.length > 0 &&
+                  (capacity < guestCount ||
+                    tables.some(
+                      (t) => next.includes(t.id) && capacity - t.capacity >= guestCount
+                    ))
+                ) {
+                  setError(
+                    capacity < guestCount
+                      ? `Kapasitas total ${capacity} kursi belum cukup untuk ${guestCount} tamu. Pilih meja lagi.`
+                      : "Pilihan meja berlebihan: satu meja masih bisa dikurangi."
+                  );
+                  return ids;
+                }
+                return next;
+              });
             }}
             onContinue={() => {
               setError(null);
@@ -624,7 +601,7 @@ export default function ReservasiPage() {
             </button>
             <button
               type="button"
-              disabled={!selectedTableId}
+              disabled={selectedTableIds.length === 0 || selectedCapacity < guestCount}
               onClick={() => {
                 setError(null);
                 setStep(3);
@@ -875,7 +852,7 @@ export default function ReservasiPage() {
       )}
 
       {/* STEP 4: KONFIRMASI AKHIR */}
-      {step === 4 && selectedTable && (
+      {step === 4 && selectedTables.length > 0 && (
         <div className="glass-card p-6 sm:p-8 space-y-6 animate-page-enter">
           <h2 className="font-serif text-xl font-bold text-lumiere-cream">
             4. Konfirmasi & Kirim Reservasi
@@ -912,8 +889,8 @@ export default function ReservasiPage() {
               <div className="flex justify-between">
                 <span className="text-lumiere-muted">Meja & Kapasitas</span>
                 <span className="font-bold text-lumiere-gold">
-                  Meja {selectedTable.code} ({selectedTable.area}) ·{" "}
-                  {guestCount}/{selectedTable.capacity} Tamu
+                  {selectedTables.map((table) => table.code).join(", ")} ·{" "}
+                  {guestCount}/{selectedCapacity} Tamu
                 </span>
               </div>
             </div>
