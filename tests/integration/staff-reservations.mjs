@@ -248,7 +248,7 @@ async function main() {
     start_time: '19:00',
     duration_minutes: 120,
     guest_count: 4,
-    table_id: table.id,
+    table_ids: [table.id],
     items: [{ menu_item_id: menuItem.id, quantity: 2 }],
     notes: 'Uji alur staf',
   }
@@ -265,7 +265,9 @@ async function main() {
 
     assert.equal(response.status, 201)
     reservation = response.body.reservation
+    invoice = response.body.invoice
     assert.match(reservation.reservation_code, /^RSV-\d{6}-\d{5}$/)
+    assert.equal(reservation.status, 'menunggu_pembayaran')
   })
 
   await test('staf mencari reservasi berdasarkan kode barcode', async () => {
@@ -321,7 +323,18 @@ async function main() {
     assert.ok(users.body.total >= 1)
   })
 
-  await test('staf menyetujui reservasi dan invoice langsung terbentuk', async () => {
+  await test('invoice terbentuk otomatis saat reservasi dibuat', async () => {
+    assert.ok(invoice, 'invoice harus dibuat sistem saat reservasi dibuat')
+    assert.match(invoice.invoice_number, /^INV-\d{6}-\d{5}$/)
+    assert.equal(invoice.subtotal, 300000)
+    assert.equal(invoice.tax_amount, 30000)
+    assert.equal(invoice.total_amount, 330000)
+    assert.equal(invoice.dp_amount, 165000)
+    assert.equal(invoice.payment_status, 'belum_dibayar')
+    assert.equal(invoice.dp_due_at, null)
+  })
+
+  await test('endpoint persetujuan staf sudah dinonaktifkan', async () => {
     const response = await request(
       `/api/staff/reservations/${reservation.id}/validate`,
       {
@@ -331,18 +344,34 @@ async function main() {
       }
     )
 
-    assert.equal(response.status, 200)
-    assert.equal(response.body.reservation.status, 'dikonfirmasi')
+    assert.equal(response.status, 410)
+  })
 
-    invoice = response.body.invoice
-    assert.ok(invoice, 'invoice harus dibuat dalam satu langkah persetujuan')
-    assert.match(invoice.invoice_number, /^INV-\d{6}-\d{5}$/)
-    assert.equal(invoice.subtotal, 300000)
-    assert.equal(invoice.tax_amount, 30000)
-    assert.equal(invoice.total_amount, 330000)
-    assert.equal(invoice.dp_amount, 165000)
-    assert.equal(invoice.payment_status, 'belum_dibayar')
-    assert.ok(invoice.dp_due_at, 'batas bayar DP harus terpasang')
+  await test('pelanggan mengajukan DP dan staf memverifikasi', async () => {
+    const submitted = await customerClient.rpc('submit_payment_request', {
+      p_invoice_id: invoice.id,
+      p_choice: 'dp_50',
+      p_method: 'transfer',
+      p_idempotency_key: `v05-staff-dp-${stamp}`,
+      p_proof_path: `${customerResult.data.user.id}/dp-proof.png`,
+    })
+    assertNoError(submitted, 'submit DP proof')
+
+    const verified = await request(`/api/staff/payments/${submitted.data}/verify`, {
+      method: 'PATCH',
+      cookie: staffCookie,
+      body: { decision: 'terima' },
+    })
+    assert.equal(verified.status, 200)
+    assert.equal(verified.body.payment.status, 'berhasil')
+
+    const { data: current, error } = await admin
+      .from('reservations')
+      .select('status')
+      .eq('id', reservation.id)
+      .single()
+    assertNoError({ error }, 'read reservation after verification')
+    assert.equal(current.status, 'dikonfirmasi')
   })
 
   await test('belum ada order dapur sebelum check-in', async () => {
@@ -365,28 +394,19 @@ async function main() {
     assert.equal(response.body.reservation.bill.total_amount, 330000)
     assert.equal(
       response.body.reservation.bill.payment_status,
-      'belum_dibayar'
+      'dp_dibayar'
     )
   })
 
-  await test('staf mencatat DP dan status invoice berubah', async () => {
-    const response = await request('/api/staff/payments', {
-      method: 'POST',
-      cookie: staffCookie,
-      body: {
-        invoice_id: invoice.id,
-        type: 'dp',
-        method: 'transfer',
-        amount: 165000,
-        status: 'berhasil',
-        reference_no: 'TEST-DP',
-        idempotency_key: `dp-${stamp}`,
-      },
-    })
+  await test('invoice menjadi DP dibayar setelah verifikasi', async () => {
+    const { data, error } = await admin
+      .from('invoices')
+      .select('payment_status')
+      .eq('id', invoice.id)
+      .single()
 
-    assert.equal(response.status, 201)
-    assert.equal(response.body.payment.amount, 165000)
-    assert.equal(response.body.invoice.payment_status, 'dp_dibayar')
+    assertNoError({ error }, 'read invoice after DP verification')
+    assert.equal(data.payment_status, 'dp_dibayar')
   })
 
   await test('staf mencatat pelunasan dan invoice menjadi lunas', async () => {
@@ -474,7 +494,7 @@ async function main() {
     assert.equal(response.body.reservation.status, 'selesai')
   })
 
-  await test('staf dapat menolak reservasi dengan alasan', async () => {
+  await test('staf dapat membatalkan reservasi dengan alasan', async () => {
     const second = await request('/api/reservations', {
       method: 'POST',
       cookie: customerCookie,
@@ -486,20 +506,17 @@ async function main() {
     assert.equal(second.status, 201)
 
     const response = await request(
-      `/api/staff/reservations/${second.body.reservation.id}/validate`,
+      `/api/reservations/${second.body.reservation.id}/cancel`,
       {
         method: 'PATCH',
         cookie: staffCookie,
-        body: {
-          action: 'reject',
-          rejection_reason: 'Jadwal meja tidak tersedia untuk permintaan ini',
-        },
+        body: { reason: 'Meja dibutuhkan untuk acara restoran' },
       }
     )
 
     assert.equal(response.status, 200)
-    assert.equal(response.body.reservation.status, 'ditolak')
-    assert.match(response.body.reservation.rejection_reason, /jadwal meja/i)
+    assert.equal(response.body.reservation.status, 'dibatalkan')
+    assert.match(response.body.reservation.notes, /meja dibutuhkan/i)
   })
 
   await test('pencarian kode yang tidak ada mengembalikan hasil kosong', async () => {

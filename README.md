@@ -151,8 +151,9 @@ proxy.js          # Refresh sesi & proteksi route
   SQL Editor bila Supabase GitHub integration tidak menjalankannya. Migration
   terbaru: `20261119000005_payment_workflow.sql`,
   `20261119000006_dp_deadline_and_payment_guards.sql`,
-  `20261121000001_auto_no_show.sql`, dan
-  `20261121000002_no_show_skip_lunas.sql`. Ganti juga rekening/QRIS dummy dari
+  `20261121000001_auto_no_show.sql`,
+  `20261121000002_no_show_skip_lunas.sql`, dan keempat migration `20261127...`
+  untuk alur reservasi mandiri PRD v0.5. Ganti juga rekening/QRIS dummy dari
   seed sebelum demo.
 - Pastikan bucket Storage `restaurant-assets` tersedia bila upload foto dipakai.
 

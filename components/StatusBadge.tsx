@@ -10,6 +10,14 @@ const RESERVATION_META: Record<
   ReservationStatus,
   { label: string; classes: string }
 > = {
+  menunggu_pembayaran: {
+    label: "Menunggu Pembayaran",
+    classes: "bg-amber-500/15 text-amber-300 border-amber-500/30",
+  },
+  menunggu_verifikasi: {
+    label: "Menunggu Verifikasi",
+    classes: "bg-blue-500/15 text-blue-300 border-blue-500/30",
+  },
   menunggu_validasi: {
     label: "Menunggu Validasi",
     classes: "bg-amber-500/15 text-amber-300 border-amber-500/30",

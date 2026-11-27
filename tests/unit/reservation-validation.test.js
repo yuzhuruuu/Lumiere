@@ -13,7 +13,7 @@ function validPayload(overrides = {}) {
     start_time: '19:00',
     duration_minutes: 120,
     guest_count: 4,
-    table_id: 1,
+    table_ids: [1],
     items: [{ menu_item_id: 1, quantity: 2 }],
     notes: 'Ulang tahun',
     ...overrides,
