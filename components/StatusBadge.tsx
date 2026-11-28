@@ -1,9 +1,10 @@
-import React from "react";
+﻿import React from "react";
 import type {
   ReservationStatus,
   OrderStatus,
   InvoiceStatus,
   PaymentRecordStatus,
+  RefundStatus,
 } from "@/types/database";
 
 const RESERVATION_META: Record<
@@ -18,10 +19,6 @@ const RESERVATION_META: Record<
     label: "Menunggu Verifikasi",
     classes: "bg-blue-500/15 text-blue-300 border-blue-500/30",
   },
-  menunggu_validasi: {
-    label: "Menunggu Validasi",
-    classes: "bg-amber-500/15 text-amber-300 border-amber-500/30",
-  },
   dikonfirmasi: {
     label: "Dikonfirmasi",
     classes: "bg-emerald-500/15 text-emerald-300 border-emerald-500/30",
@@ -34,17 +31,21 @@ const RESERVATION_META: Record<
     label: "Selesai",
     classes: "bg-zinc-500/20 text-zinc-300 border-zinc-500/30",
   },
-  ditolak: {
-    label: "Ditolak",
-    classes: "bg-rose-500/15 text-rose-300 border-rose-500/30",
+  tidak_hadir: {
+    label: "Tidak Hadir",
+    classes: "bg-stone-500/20 text-stone-300 border-stone-500/30",
   },
   dibatalkan: {
     label: "Dibatalkan",
-    classes: "bg-red-500/15 text-red-300 border-red-500/30",
+    classes: "bg-rose-500/15 text-rose-300 border-rose-500/30",
   },
-  tidak_hadir: {
-    label: "Tidak Hadir",
-    classes: "bg-orange-500/15 text-orange-300 border-orange-500/30",
+  menunggu_validasi: {
+    label: "Menunggu Validasi (Legacy)",
+    classes: "bg-amber-500/15 text-amber-300 border-amber-500/30",
+  },
+  ditolak: {
+    label: "Ditolak (Legacy)",
+    classes: "bg-rose-500/15 text-rose-300 border-rose-500/30",
   },
 };
 
@@ -98,7 +99,7 @@ const PAYMENT_META: Record<
   { label: string; classes: string }
 > = {
   menunggu: {
-    label: "Menunggu",
+    label: "Menunggu Verifikasi",
     classes: "bg-amber-500/15 text-amber-300 border-amber-500/30",
   },
   berhasil: {
@@ -106,8 +107,26 @@ const PAYMENT_META: Record<
     classes: "bg-emerald-500/15 text-emerald-300 border-emerald-500/30",
   },
   gagal: {
-    label: "Gagal",
+    label: "Gagal / Ditolak",
     classes: "bg-rose-500/15 text-rose-300 border-rose-500/30",
+  },
+};
+
+const REFUND_META: Record<
+  RefundStatus,
+  { label: string; classes: string }
+> = {
+  tidak_ada: {
+    label: "Tidak Ada",
+    classes: "bg-zinc-500/20 text-zinc-400 border-zinc-500/30",
+  },
+  menunggu_refund: {
+    label: "Menunggu Refund",
+    classes: "bg-amber-500/15 text-amber-300 border-amber-500/30",
+  },
+  sudah_dikembalikan: {
+    label: "Dana Dikembalikan",
+    classes: "bg-emerald-500/15 text-emerald-300 border-emerald-500/30",
   },
 };
 
@@ -149,6 +168,17 @@ export function InvoiceStatusBadge({ status }: { status: InvoiceStatus }) {
 
 export function PaymentStatusBadge({ status }: { status: PaymentRecordStatus }) {
   const meta = PAYMENT_META[status];
+  return (
+    <span
+      className={`inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium border ${meta.classes}`}
+    >
+      {meta.label}
+    </span>
+  );
+}
+
+export function RefundStatusBadge({ status }: { status: RefundStatus }) {
+  const meta = REFUND_META[status];
   return (
     <span
       className={`inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium border ${meta.classes}`}

@@ -46,3 +46,10 @@ export const paymentSchema = z.object({
   amount: z.number().positive("Nominal pembayaran harus lebih dari Rp0"),
   referenceNo: z.string().trim().max(100).optional(),
 });
+
+export const customerSubmitPaymentSchema = z.object({
+  invoiceId: z.string().uuid("ID tagihan tidak valid"),
+  choice: z.enum(["dp_50", "penuh", "pelunasan"]),
+  method: z.enum(["transfer", "qris"]),
+  proofPath: z.string().min(1, "Bukti pembayaran wajib diunggah"),
+});
