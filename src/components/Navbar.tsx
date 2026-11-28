@@ -91,10 +91,10 @@ export default function Navbar() {
       {/* Top Hairline Gold Ribbon */}
       <div className="h-[2px] w-full bg-gradient-to-r from-transparent via-[#C8A96A]/60 to-transparent" />
 
-      <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 h-20 flex items-center justify-between">
+      <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 h-20 sm:h-24 flex items-center justify-between">
         {/* Brand Logo & Tagline */}
-        <Link href="/" className="flex items-center gap-4 group">
-          <div className="relative w-14 h-14 sm:w-16 sm:h-16 flex items-center justify-center group-hover:scale-105 transition-transform duration-300">
+        <Link href="/" className="flex items-center gap-3 sm:gap-4 group">
+          <div className="relative w-16 h-16 sm:w-20 sm:h-20 flex items-center justify-center group-hover:scale-105 transition-transform duration-300">
             <img
               src="/images/logo-icon.png"
               alt="Lumière Icon"
@@ -106,7 +106,7 @@ export default function Navbar() {
             <img
               src="/images/logo-text-sub.png"
               alt="Lumière Bar & Resto"
-              className="h-11 sm:h-12 w-auto object-contain filter drop-shadow-[0_2px_10px_rgba(200,169,106,0.4)]"
+              className="h-14 sm:h-16 md:h-18 w-auto object-contain filter drop-shadow-[0_2px_10px_rgba(200,169,106,0.4)]"
             />
           </div>
         </Link>

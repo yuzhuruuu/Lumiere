@@ -218,13 +218,6 @@ export default function ReservasiPage() {
 
   const isCapacityMet = totalSelectedCapacity >= guestCount;
 
-  // Excessive check: if >1 tables, removing smallest must not still satisfy guestCount
-  const isExcessiveSelection = useMemo(() => {
-    if (selectedTables.length <= 1) return false;
-    const minCap = Math.min(...selectedTables.map((t) => t.capacity));
-    return totalSelectedCapacity - minCap >= guestCount;
-  }, [selectedTables, totalSelectedCapacity, guestCount]);
-
   // Hitungan subtotal, pajak, total, dan DP
   const minOrderAmount = Number(restaurant?.min_order_amount ?? 300000);
   const taxPct = Number(restaurant?.tax_percentage ?? 10);
@@ -275,7 +268,6 @@ export default function ReservasiPage() {
     if (
       selectedTableIds.length === 0 ||
       !isCapacityMet ||
-      isExcessiveSelection ||
       shortfall > 0 ||
       cartItemsList.length === 0
     ) {
@@ -589,7 +581,7 @@ export default function ReservasiPage() {
             guestCount={guestCount}
             onToggleTable={handleToggleTable}
             onContinue={() => {
-              if (selectedTableIds.length === 0 || !isCapacityMet || isExcessiveSelection) {
+              if (selectedTableIds.length === 0 || !isCapacityMet) {
                 return;
               }
               setError(null);
@@ -608,7 +600,7 @@ export default function ReservasiPage() {
             </button>
             <button
               type="button"
-              disabled={selectedTableIds.length === 0 || !isCapacityMet || isExcessiveSelection}
+              disabled={selectedTableIds.length === 0 || !isCapacityMet}
               onClick={() => {
                 setError(null);
                 setStep(3);

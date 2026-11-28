@@ -44,8 +44,7 @@ const DISH_HIGHLIGHTS: DishHighlight[] = [
     provenance: "Daging Wagyu MB7+ & Saus Truffle Spesial",
     winePairing: "Barolo DOCG 2018 · Cantina Ceretto",
     wineNote: "Aroma mawar kering, ceri hitam ranum, dan sentuhan kayu ek yang hangat.",
-    imageUrl:
-      "https://images.unsplash.com/photo-1544025162-d76694265947?auto=format&fit=crop&w=900&q=85",
+    imageUrl: "/images/wagyu-steak.jpg",
     category: "Hidangan Utama",
   },
   {
@@ -59,8 +58,7 @@ const DISH_HIGHLIGHTS: DishHighlight[] = [
     provenance: "Pasta Buatan Tangan & Irisan Truffle Alba",
     winePairing: "Brunello di Montalcino DOCG 2017",
     wineNote: "Keasaman segar, tekstur lembut halus, serta aroma rempah vanila yang elegan.",
-    imageUrl:
-      "https://images.unsplash.com/photo-1551183053-bf91a1d81141?auto=format&fit=crop&w=900&q=85",
+    imageUrl: "/images/truffle-pasta.jpg",
     category: "Pasta Spesial",
   },
   {

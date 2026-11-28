@@ -45,7 +45,7 @@ export default function HomeSignatureShowcase() {
             <div className="relative w-72 h-72 sm:w-84 sm:h-84 rounded-full p-4 bg-gradient-to-br from-[#1C2824] via-[#0E1513] to-[#060B09] border-[5px] border-[#22332D] shadow-[0_25px_70px_rgba(0,0,0,0.9)] animate-float-slow">
               <div className="relative w-full h-full rounded-full overflow-hidden shadow-inner border border-white/10">
                 <Image
-                  src="https://images.unsplash.com/photo-1544025162-d76694265947?auto=format&fit=crop&w=800&q=85"
+                  src="/images/wagyu-steak.jpg"
                   alt="Wagyu Beef Steak - Lumière Signature"
                   fill
                   className="object-cover brightness-[0.95] contrast-[1.05]"
@@ -185,7 +185,7 @@ export default function HomeSignatureShowcase() {
             <div className="relative w-52 h-52 sm:w-64 sm:h-64 mx-auto rounded-full p-3 bg-[#EBE7DF] border-4 border-[#D8D2C5] shadow-[0_20px_50px_rgba(0,0,0,0.8)] group overflow-hidden">
               <div className="relative w-full h-full rounded-full overflow-hidden shadow-inner">
                 <Image
-                  src="https://images.unsplash.com/photo-1551183053-bf91a1d81141?auto=format&fit=crop&w=800&q=85"
+                  src="/images/truffle-pasta.jpg"
                   alt="Truffle Mushroom Pasta"
                   fill
                   className="object-cover group-hover:scale-108 transition-transform duration-700 brightness-[0.97]"
@@ -242,7 +242,7 @@ export default function HomeSignatureShowcase() {
             <div className="relative w-52 h-52 sm:w-64 sm:h-64 mx-auto rounded-full p-3 bg-[#F4F1EC] border-4 border-[#E2DBD1] shadow-[0_20px_50px_rgba(0,0,0,0.8)] group overflow-hidden">
               <div className="relative w-full h-full rounded-full overflow-hidden shadow-inner">
                 <Image
-                  src="https://images.unsplash.com/photo-1547592166-23ac45744acd?auto=format&fit=crop&w=800&q=85"
+                  src="/images/creamy-soup.jpg"
                   alt="Creamy Mushroom Soup"
                   fill
                   className="object-cover group-hover:scale-108 transition-transform duration-700 brightness-[0.97]"

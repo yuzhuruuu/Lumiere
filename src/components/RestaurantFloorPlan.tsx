@@ -64,14 +64,8 @@ export default function RestaurantFloorPlan({
   const totalCapacity = selectedTables.reduce((sum, t) => sum + t.capacity, 0);
   const capacityMet = totalCapacity >= guestCount;
 
-  // Excessive check: if >1 tables, removing the smallest must not still satisfy guestCount
-  let isExcessive = false;
-  if (selectedTables.length > 1) {
-    const minCap = Math.min(...selectedTables.map((t) => t.capacity));
-    if (totalCapacity - minCap >= guestCount) {
-      isExcessive = true;
-    }
-  }
+  // Pelanggan dapat memesan lebih dari 1 meja sekaligus.
+  // Kapasitas gabungan meja harus mencukupi jumlah tamu.
 
   // Classification by area
   const vipTables = tables.filter(
@@ -488,33 +482,35 @@ export default function RestaurantFloorPlan({
             <div>
               <div className="flex flex-wrap items-center gap-2">
                 <span className="text-sm font-bold text-lumiere-cream">
-                  Tables: {selectedTables.map((t) => t.code).join(", ")}
+                  {selectedTables.length > 1
+                    ? `Meja Terpilih (${selectedTables.length} Meja): ${selectedTables.map((t) => t.code).join(", ")}`
+                    : `Meja Terpilih: ${selectedTables.map((t) => t.code).join(", ")}`}
                 </span>
-                {capacityMet && !isExcessive && (
+                {capacityMet && (
                   <span className="px-2 py-0.5 rounded text-[10px] font-medium bg-emerald-500/20 text-emerald-300 border border-emerald-500/30 flex items-center gap-1">
                     <Check className="w-3 h-3" />
-                    Capacity Fits
+                    Kapasitas Terpenuhi ({totalCapacity} Kursi)
                   </span>
                 )}
                 {!capacityMet && (
                   <span className="px-2 py-0.5 rounded text-[10px] font-medium bg-amber-500/20 text-amber-300 border border-amber-500/30 flex items-center gap-1">
                     <AlertTriangle className="w-3 h-3" />
-                    Need {guestCount - totalCapacity} More Seats
+                    Kurang {guestCount - totalCapacity} Kursi Lagi
                   </span>
                 )}
-                {isExcessive && (
-                  <span className="px-2 py-0.5 rounded text-[10px] font-medium bg-rose-500/20 text-rose-300 border border-rose-500/30 flex items-center gap-1">
-                    <AlertTriangle className="w-3 h-3" />
-                    Excessive Table Selection
+                {selectedTables.length > 1 && (
+                  <span className="px-2 py-0.5 rounded text-[10px] font-medium bg-lumiere-gold/20 text-lumiere-gold border border-lumiere-gold/40 flex items-center gap-1">
+                    <Sparkles className="w-3 h-3" />
+                    Multi-Meja
                   </span>
                 )}
               </div>
               <p className="text-xs text-lumiere-muted mt-0.5">
-                Combined Capacity: <strong>{totalCapacity} Pax</strong> · Guest Count:{" "}
-                <strong>{guestCount} Pax</strong>
+                Kapasitas Gabungan: <strong className="text-lumiere-cream">{totalCapacity} Kursi</strong> · Jumlah Tamu:{" "}
+                <strong className="text-lumiere-cream">{guestCount} Orang</strong>
                 {selectedTables.length > 1 && (
-                  <span className="text-[11px] text-[#A2B8AF] ml-2">
-                    (Cinema-style multi-table booking)
+                  <span className="text-[11px] text-lumiere-gold/90 ml-2 font-medium">
+                    (Anda memesan {selectedTables.length} meja untuk digabungkan)
                   </span>
                 )}
               </p>
@@ -524,15 +520,15 @@ export default function RestaurantFloorPlan({
           {onContinue && (
             <button
               type="button"
-              disabled={!capacityMet || isExcessive}
+              disabled={!capacityMet}
               onClick={onContinue}
               className={`btn-primary w-full sm:w-auto px-6 py-2.5 whitespace-nowrap shadow-md shadow-lumiere-gold/20 font-serif ${
-                !capacityMet || isExcessive
+                !capacityMet
                   ? "opacity-50 cursor-not-allowed pointer-events-none"
                   : ""
               }`}
             >
-              Continue to Select Menu
+              Lanjut Pilih Menu ({selectedTables.length} Meja)
             </button>
           )}
         </div>
@@ -540,7 +536,7 @@ export default function RestaurantFloorPlan({
         <div className="p-4 rounded-2xl bg-obsidian-900/60 border border-white/10 text-center text-xs text-lumiere-muted flex items-center justify-center gap-2">
           <Info className="w-4 h-4 text-lumiere-gold" />
           <span>
-            Click on any available table(s) above. For parties larger than a single table, you can select multiple tables.
+            Klik pada meja yang tersedia di denah. Anda dapat memilih lebih dari 1 meja jika membutuhkan kapasitas lebih besar.
           </span>
         </div>
       )}

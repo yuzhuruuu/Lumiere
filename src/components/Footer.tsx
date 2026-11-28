@@ -21,12 +21,12 @@ export default function Footer() {
               <img
                 src="/images/logo-icon.png"
                 alt="Lumière Emblem"
-                className="w-14 h-14 object-contain filter drop-shadow-[0_2px_12px_rgba(200,169,106,0.35)]"
+                className="w-16 h-16 sm:w-18 sm:h-18 object-contain filter drop-shadow-[0_2px_12px_rgba(200,169,106,0.35)]"
               />
               <img
                 src="/images/logo-text-sub.png"
                 alt="Lumière Bar & Resto"
-                className="h-12 w-auto object-contain filter drop-shadow-[0_2px_10px_rgba(200,169,106,0.35)]"
+                className="h-14 sm:h-16 w-auto object-contain filter drop-shadow-[0_2px_10px_rgba(200,169,106,0.35)]"
               />
             </Link>
           </div>

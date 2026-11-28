@@ -3,8 +3,7 @@ import { getStoragePublicUrl } from "./utils";
 // Curated high-resolution Unsplash food photography matching each seed menu item
 export const MENU_ITEM_IMAGES: Record<string, string> = {
   // Main Course
-  "Wagyu Beef Steak":
-    "https://images.unsplash.com/photo-1544025162-d76694265947?auto=format&fit=crop&w=800&q=80",
+  "Wagyu Beef Steak": "/images/wagyu-steak.jpg",
   "Grilled Salmon":
     "https://images.unsplash.com/photo-1467003909585-2f8a72700288?auto=format&fit=crop&w=800&q=80",
   "Chicken Parmigiana":
@@ -13,8 +12,7 @@ export const MENU_ITEM_IMAGES: Record<string, string> = {
     "https://images.unsplash.com/photo-1544025162-d76694265947?auto=format&fit=crop&w=800&q=80",
 
   // Pasta & Rice
-  "Truffle Mushroom Pasta":
-    "https://images.unsplash.com/photo-1551183053-bf91a1d81141?auto=format&fit=crop&w=800&q=80",
+  "Truffle Mushroom Pasta": "/images/truffle-pasta.jpg",
   "Seafood Aglio Olio":
     "https://images.unsplash.com/photo-1563379091339-03b21ab4a4f8?auto=format&fit=crop&w=800&q=80",
   "Chicken Teriyaki Rice":
@@ -29,8 +27,7 @@ export const MENU_ITEM_IMAGES: Record<string, string> = {
     "https://images.unsplash.com/photo-1567620832903-9fc6debc209f?auto=format&fit=crop&w=800&q=80",
   "Tomato Bruschetta":
     "https://images.unsplash.com/photo-1572695157366-5e585ab2b69f?auto=format&fit=crop&w=800&q=80",
-  "Creamy Mushroom Soup":
-    "https://images.unsplash.com/photo-1547592166-23ac45744acd?auto=format&fit=crop&w=800&q=80",
+  "Creamy Mushroom Soup": "/images/creamy-soup.jpg",
 
   // Dessert
   "Chocolate Lava Cake":
