@@ -88,8 +88,8 @@ export function translateDbError(err: unknown): string {
   const errorObj = err as { code?: string; message?: string; details?: string };
   const msg = errorObj.message || String(err);
 
-  if (errorObj.code === "23P01" || msg.includes("no_double_booking")) {
-    return "Meja yang dipilih sudah dipesan pada rentang waktu tersebut. Silakan pilih meja atau jam lain.";
+  if (errorObj.code === "23P01" || msg.includes("no_double_booking") || msg.includes("sudah reserved") || msg.includes("sudah dipesan")) {
+    return "Meja yang dipilih sudah reserved atau baru saja dipesan orang lain. Silakan pilih meja atau jam lain.";
   }
   if (errorObj.code === "28000") {
     return "Sesi Anda telah berakhir. Silakan login kembali.";
@@ -97,10 +97,13 @@ export function translateDbError(err: unknown): string {
   if (errorObj.code === "42501") {
     return "Anda tidak memiliki izin untuk melakukan tindakan ini.";
   }
+  if (errorObj.code === "P0002" || msg.includes("tidak ditemukan")) {
+    return "Data tidak ditemukan.";
+  }
   if (msg.includes("minimal pembelian")) {
     return msg;
   }
-  if (msg.includes("kapasitas meja")) {
+  if (msg.includes("kapasitas meja") || msg.includes("Kapasitas total meja") || msg.includes("Pilihan meja berlebihan")) {
     return msg;
   }
   if (msg.includes("luar jam operasional") || msg.includes("Restoran tutup")) {

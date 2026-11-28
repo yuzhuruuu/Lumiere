@@ -13,7 +13,7 @@ import {
   ReservationStatusBadge,
   InvoiceStatusBadge,
 } from "@/components/StatusBadge";
-import type { Reservation, Invoice } from "@/types/database";
+import type { Reservation, Invoice, ReservationTable } from "@/types/database";
 import {
   CalendarPlus,
   QrCode,
@@ -26,6 +26,7 @@ import ItalianCrest from "@/components/ItalianCrest";
 
 type ReservationWithRelations = Reservation & {
   invoices?: Invoice[] | Invoice | null;
+  reservation_tables?: ReservationTable[];
 };
 
 export default function RiwayatPage() {
@@ -44,7 +45,9 @@ export default function RiwayatPage() {
 
       const { data } = await supabase
         .from("reservations")
-        .select("*, dining_tables(code, area), invoices(*)")
+        .select(
+          "*, dining_tables(code, area), reservation_tables(*, dining_tables(code, area)), invoices(*)"
+        )
         .eq("customer_id", user.id)
         .order("reservation_date", { ascending: false })
         .order("start_time", { ascending: false });
@@ -97,12 +100,13 @@ export default function RiwayatPage() {
         <div className="flex items-center gap-2.5 overflow-x-auto pb-1 scrollbar-none">
           {[
             { val: "all", label: "All" },
-            { val: "menunggu_validasi", label: "Pending Validation" },
+            { val: "menunggu_pembayaran", label: "Awaiting Payment" },
+            { val: "menunggu_verifikasi", label: "Awaiting Verification" },
             { val: "dikonfirmasi", label: "Confirmed" },
             { val: "check_in", label: "Checked In" },
             { val: "selesai", label: "Completed" },
             { val: "dibatalkan", label: "Cancelled" },
-            { val: "ditolak", label: "Declined" },
+            { val: "tidak_hadir", label: "No Show" },
           ].map((tab) => (
             <button
               key={tab.val}
@@ -118,88 +122,101 @@ export default function RiwayatPage() {
           ))}
         </div>
 
+        {/* List of reservations */}
         {loading ? (
           <div className="space-y-4">
-            {Array.from({ length: 3 }).map((_, i) => (
-              <div key={i} className="glass-card h-32 animate-pulse bg-[#0B2822]/40" />
+            {[1, 2, 3].map((n) => (
+              <div
+                key={n}
+                className="h-28 rounded-2xl bg-[#09251F]/40 border border-[#E6F0E9]/10 animate-pulse"
+              />
             ))}
           </div>
         ) : filtered.length === 0 ? (
-          <div className="glass-card p-14 text-center space-y-4 bg-[#071F1A]/85 border-[#C8A96A]/20">
-            <ItalianCrest className="w-12 h-12 text-[#C8A96A] mx-auto opacity-50" />
-            <p className="text-lg font-serif font-bold text-[#F7F6F1]">
-              No Reservations Found
-            </p>
+          <div className="rounded-3xl p-12 bg-gradient-to-b from-[#09251F]/60 to-[#051511]/80 border border-[#E6F0E9]/10 text-center space-y-4">
+            <ItalianCrest className="w-12 h-12 mx-auto text-[#C8A96A]/50" />
+            <h3 className="font-serif text-xl font-bold text-[#F7F6F1]">
+              No reservations found
+            </h3>
             <p className="text-xs sm:text-sm text-[#A2B8AF] font-light max-w-sm mx-auto">
-              You do not have any reservations in this category. Book your dining experience today.
+              You haven't made any reservations under this status category yet.
             </p>
             <div className="pt-2">
-              <Link href="/reservasi" className="btn-primary px-7 py-3.5 font-serif text-sm">
-                Book a Table
+              <Link href="/reservasi" className="btn-primary text-xs px-5 py-2.5">
+                Reserve a Table
               </Link>
             </div>
           </div>
         ) : (
           <div className="space-y-4">
-            {filtered.map((r) => {
-              const inv = Array.isArray(r.invoices) ? r.invoices[0] : r.invoices || null;
+            {filtered.map((res) => {
+              const inv = Array.isArray(res.invoices)
+                ? res.invoices[0]
+                : res.invoices;
+
+              const tableCodes =
+                res.reservation_tables && res.reservation_tables.length > 0
+                  ? res.reservation_tables
+                      .map((rt) => rt.dining_tables?.code)
+                      .filter(Boolean)
+                      .join(", ")
+                  : res.dining_tables?.code || "Meja";
+
+              const areaName =
+                (res.reservation_tables &&
+                  res.reservation_tables[0]?.dining_tables?.area) ||
+                res.dining_tables?.area ||
+                "Indoor";
+
               return (
                 <Link
-                  key={r.id}
-                  href={`/riwayat/${r.id}`}
-                  className="glass-card p-6 block hover:border-[#C8A96A]/60 hover:-translate-y-1 transition-all duration-300 group shadow-lg bg-[#071F1A]/90 border-[#C8A96A]/25"
+                  key={res.id}
+                  href={`/riwayat/${res.id}`}
+                  className="block p-5 sm:p-6 rounded-2xl bg-gradient-to-br from-[#09251F]/80 via-[#071F1A]/80 to-[#04120F]/90 border border-[#C8A96A]/20 hover:border-[#C8A96A]/60 transition-all duration-300 hover:shadow-xl hover:shadow-[#C8A96A]/10 group"
                 >
-                  <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-5">
-                    <div className="space-y-2.5">
-                      <div className="flex flex-wrap items-center gap-2.5">
-                        <span className="font-mono text-xs font-bold text-[#C8A96A] bg-[#C8A96A]/10 px-3 py-1 rounded-xl border border-[#C8A96A]/30 tracking-wider">
-                          {r.reservation_code}
+                  <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+                    <div className="space-y-2">
+                      <div className="flex flex-wrap items-center gap-2">
+                        <span className="font-mono text-xs font-bold text-[#C8A96A] bg-[#071F1A] px-2.5 py-0.5 rounded-lg border border-[#C8A96A]/30">
+                          #{res.reservation_code}
                         </span>
-                        <ReservationStatusBadge status={r.status} />
-                        {inv && <InvoiceStatusBadge status={inv.payment_status} />}
+                        <ReservationStatusBadge status={res.status} />
+                        {inv && (
+                          <InvoiceStatusBadge status={inv.payment_status} />
+                        )}
                       </div>
 
-                      <div className="text-lg font-serif font-bold text-[#F7F6F1] group-hover:text-[#C8A96A] transition">
-                        {formatDateID(r.reservation_date)}
-                      </div>
-
-                      <div className="flex flex-wrap items-center gap-4 text-xs text-[#A2B8AF] font-light">
-                        <span className="inline-flex items-center gap-1.5 font-serif">
+                      <div className="flex flex-wrap items-center gap-4 text-xs text-[#A2B8AF] pt-1">
+                        <span className="flex items-center gap-1.5 text-[#F7F6F1] font-medium">
                           <Clock className="w-3.5 h-3.5 text-[#C8A96A]" />
-                          {formatTimeShort(r.start_time)} –{" "}
-                          {getEndTime(
-                            formatTimeShort(r.start_time),
-                            r.duration_minutes
-                          )}{" "}
-                          WIB
+                          {formatDateID(res.reservation_date)} ·{" "}
+                          {formatTimeShort(res.start_time)} –{" "}
+                          {getEndTime(res.start_time, res.duration_minutes)} WIB
                         </span>
-                        <span className="inline-flex items-center gap-1.5 font-serif">
+                        <span className="flex items-center gap-1.5">
                           <Users className="w-3.5 h-3.5 text-[#C8A96A]" />
-                          {r.guest_count} Guests · Table {r.dining_tables?.code} (
-                          {r.dining_tables?.area})
+                          {res.guest_count} Guests
+                        </span>
+                        <span className="text-[#C8A96A] font-serif">
+                          Table: <strong>{tableCodes}</strong> ({areaName})
                         </span>
                       </div>
                     </div>
 
-                    <div className="flex items-center justify-between sm:justify-end gap-5 pt-3 sm:pt-0 border-t sm:border-t-0 border-[#E6F0E9]/10">
-                      <div className="text-left sm:text-right">
-                        {inv ? (
-                          <>
-                            <div className="text-[10px] uppercase font-serif tracking-widest text-[#C8A96A]">
-                              Total Bill
-                            </div>
-                            <div className="text-base font-serif font-bold text-[#F7F6F1]">
-                              {formatIDR(inv.total_amount)}
-                            </div>
-                          </>
-                        ) : (
-                          <div className="text-xs text-[#C8A96A] font-serif flex items-center gap-1.5">
-                            <QrCode className="w-4 h-4 text-[#C8A96A]" />
-                            <span>View Digital Pass</span>
-                          </div>
-                        )}
+                    <div className="flex items-center justify-between sm:justify-end gap-4 shrink-0 pt-2 sm:pt-0 border-t sm:border-t-0 border-white/5">
+                      {inv && (
+                        <div className="text-left sm:text-right">
+                          <span className="text-[10px] text-[#A2B8AF] block">
+                            Total Tagihan
+                          </span>
+                          <span className="text-sm font-bold font-serif text-[#F7F6F1]">
+                            {formatIDR(inv.total_amount)}
+                          </span>
+                        </div>
+                      )}
+                      <div className="w-9 h-9 rounded-xl bg-[#09251F] border border-[#C8A96A]/30 group-hover:bg-[#C8A96A] group-hover:text-[#071F1A] text-[#C8A96A] flex items-center justify-center transition-colors">
+                        <ChevronRight className="w-5 h-5" />
                       </div>
-                      <ChevronRight className="w-5 h-5 text-[#A2B8AF] group-hover:text-[#C8A96A] group-hover:translate-x-1 transition" />
                     </div>
                   </div>
                 </Link>

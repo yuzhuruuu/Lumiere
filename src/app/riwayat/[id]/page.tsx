@@ -12,6 +12,7 @@ import {
   getEndTime,
   translateDbError,
   getMenuItemImageUrl,
+  getStoragePublicUrl,
 } from "@/lib/utils";
 import BarcodeSVG from "@/components/BarcodeSVG";
 import {
@@ -19,14 +20,21 @@ import {
   OrderStatusBadge,
   InvoiceStatusBadge,
   PaymentStatusBadge,
+  RefundStatusBadge,
 } from "@/components/StatusBadge";
 import type {
+  DiningTable,
   Invoice,
   Order,
   Payment,
+  PaymentChoice,
+  PaymentMethod,
+  Profile,
   Reservation,
   ReservationItem,
   ReservationStatusLog,
+  ReservationTable,
+  RestaurantProfile,
 } from "@/types/database";
 import {
   ArrowLeft,
@@ -37,6 +45,14 @@ import {
   Receipt,
   Utensils,
   History,
+  Upload,
+  CreditCard,
+  QrCode,
+  Copy,
+  Check,
+  ShieldCheck,
+  RefreshCw,
+  Sparkles,
 } from "lucide-react";
 import ItalianCrest from "@/components/ItalianCrest";
 
@@ -46,27 +62,55 @@ function ReservationDetailContent() {
   const justCreated = searchParams.get("created") === "1";
   const supabase = createClient();
 
+  const [userId, setUserId] = useState<string | null>(null);
   const [reservation, setReservation] = useState<Reservation | null>(null);
+  const [reservationTables, setReservationTables] = useState<ReservationTable[]>([]);
   const [items, setItems] = useState<ReservationItem[]>([]);
   const [order, setOrder] = useState<Order | null>(null);
   const [invoice, setInvoice] = useState<Invoice | null>(null);
   const [payments, setPayments] = useState<Payment[]>([]);
   const [logs, setLogs] = useState<ReservationStatusLog[]>([]);
+  const [restaurant, setRestaurant] = useState<RestaurantProfile | null>(null);
+
   const [loading, setLoading] = useState(true);
   const [cancelling, setCancelling] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [successMsg, setSuccessMsg] = useState<string | null>(null);
+
+  // Self-Service Payment Submission State (v0.5)
+  const [payChoice, setPayChoice] = useState<PaymentChoice>("dp_50");
+  const [payMethod, setPayMethod] = useState<PaymentMethod>("transfer");
+  const [proofFile, setProofFile] = useState<File | null>(null);
+  const [uploadingPay, setUploadingPay] = useState(false);
+  const [copiedBank, setCopiedBank] = useState(false);
+
+  // Table Change Modal State (Draft / Conflict)
+  const [showTableModal, setShowTableModal] = useState(false);
+  const [availableTables, setAvailableTables] = useState<DiningTable[]>([]);
+  const [modalSelectedTableIds, setModalSelectedTableIds] = useState<number[]>([]);
+  const [loadingAvail, setLoadingAvail] = useState(false);
+  const [changingTables, setChangingTables] = useState(false);
 
   const loadAll = async () => {
     const id = params.id;
-    const [resQ, itemsQ, orderQ, invQ, logsQ] = await Promise.all([
+    const {
+      data: { user },
+    } = await supabase.auth.getUser();
+    if (user) setUserId(user.id);
+
+    const [resQ, rtQ, itemsQ, orderQ, invQ, logsQ, restQ] = await Promise.all([
       supabase
         .from("reservations")
         .select("*, dining_tables(code, capacity, area)")
         .eq("id", id)
         .single(),
       supabase
+        .from("reservation_tables")
+        .select("*, dining_tables(*)")
+        .eq("reservation_id", id),
+      supabase
         .from("reservation_items")
-        .select("*, menu_items(name)")
+        .select("*, menu_items(name, photo_path)")
         .eq("reservation_id", id)
         .order("id", { ascending: true }),
       supabase.from("orders").select("*").eq("reservation_id", id).maybeSingle(),
@@ -80,12 +124,15 @@ function ReservationDetailContent() {
         .select("*")
         .eq("reservation_id", id)
         .order("created_at", { ascending: true }),
+      supabase.from("restaurant_profile").select("*").eq("id", 1).single(),
     ]);
 
     if (resQ.data) setReservation(resQ.data as Reservation);
+    if (rtQ.data) setReservationTables(rtQ.data as ReservationTable[]);
     if (itemsQ.data) setItems(itemsQ.data as ReservationItem[]);
     if (orderQ.data) setOrder(orderQ.data as Order);
     if (logsQ.data) setLogs(logsQ.data as ReservationStatusLog[]);
+    if (restQ.data) setRestaurant(restQ.data as RestaurantProfile);
 
     if (invQ.data) {
       const inv = invQ.data as Invoice;
@@ -94,7 +141,7 @@ function ReservationDetailContent() {
         .from("payments")
         .select("*")
         .eq("invoice_id", inv.id)
-        .order("paid_at", { ascending: true });
+        .order("created_at", { ascending: false });
       setPayments((payData as Payment[]) || []);
     }
 
@@ -105,27 +152,156 @@ function ReservationDetailContent() {
     loadAll();
   }, [params.id]);
 
-  const handleCancelReservation = async () => {
-    if (!reservation) return;
-    if (
-      !window.confirm(
-        "Apakah Anda yakin ingin membatalkan reservasi ini? Tindakan ini tidak dapat dikembalikan."
-      )
-    ) {
+  // Copy Bank Account
+  const handleCopyBank = () => {
+    if (restaurant?.bank_account_number) {
+      navigator.clipboard.writeText(restaurant.bank_account_number);
+      setCopiedBank(true);
+      setTimeout(() => setCopiedBank(false), 2000);
+    }
+  };
+
+  // Submit Payment Proof (v0.5 submit_payment RPC)
+  const handleSubmitPayment = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!invoice || !userId || !proofFile) {
+      setError("Silakan pilih file bukti pembayaran transfer atau QRIS.");
       return;
     }
+
+    setUploadingPay(true);
+    setError(null);
+    setSuccessMsg(null);
+
+    try {
+      // 1. Upload proof file to Supabase storage bucket `payment-proofs/{user_id}/...`
+      const fileExt = proofFile.name.split(".").pop();
+      const fileName = `${userId}/${Date.now()}_proof.${fileExt}`;
+
+      const { data: uploadData, error: uploadErr } = await supabase.storage
+        .from("payment-proofs")
+        .upload(fileName, proofFile, {
+          cacheControl: "3600",
+          upsert: false,
+        });
+
+      if (uploadErr || !uploadData) {
+        throw new Error(
+          `Gagal mengunggah bukti ke storage: ${uploadErr?.message || "Terjadi kesalahan"}`
+        );
+      }
+
+      // 2. Call RPC `submit_payment`
+      const idempotencyKey = crypto.randomUUID();
+      const { data: paymentId, error: rpcErr } = await supabase.rpc(
+        "submit_payment",
+        {
+          p_invoice_id: invoice.id,
+          p_choice: payChoice,
+          p_method: payMethod,
+          p_idempotency_key: idempotencyKey,
+          p_proof_path: uploadData.path,
+        }
+      );
+
+      if (rpcErr) {
+        // If conflict code 23P01 (table taken while draft)
+        if (rpcErr.code === "23P01" || rpcErr.message?.includes("sudah reserved")) {
+          setError(
+            "Meja pilihan Anda baru saja dipesan oleh pelanggan lain sebelum pembayaran dikirim. Silakan pilih meja pengganti."
+          );
+          openChangeTableModal();
+          return;
+        }
+        throw rpcErr;
+      }
+
+      setSuccessMsg(
+        "Bukti pembayaran berhasil dikirim! Meja Anda telah dikunci dan status kini Menunggu Verifikasi Staf."
+      );
+      setProofFile(null);
+      await loadAll();
+    } catch (err) {
+      setError(translateDbError(err));
+    } finally {
+      setUploadingPay(false);
+    }
+  };
+
+  // Load available tables for change table modal
+  const openChangeTableModal = async () => {
+    if (!reservation) return;
+    setShowTableModal(true);
+    setLoadingAvail(true);
+    try {
+      const res = await fetch(
+        `/api/availability?date=${encodeURIComponent(
+          reservation.reservation_date
+        )}&startTime=${encodeURIComponent(
+          reservation.start_time
+        )}&duration=${reservation.duration_minutes}&excludeReservation=${reservation.id}`
+      );
+      const json = await res.json();
+      const occ: number[] = json.occupiedTableIds || [];
+
+      const { data: allTables } = await supabase
+        .from("dining_tables")
+        .select("*")
+        .eq("is_active", true)
+        .order("code", { ascending: true });
+
+      const filtered = (allTables as DiningTable[] || []).filter(
+        (t) => !occ.includes(t.id)
+      );
+      setAvailableTables(filtered);
+    } catch {
+      setAvailableTables([]);
+    } finally {
+      setLoadingAvail(false);
+    }
+  };
+
+  const handleSaveChangedTables = async () => {
+    if (!reservation || modalSelectedTableIds.length === 0) return;
+    setChangingTables(true);
+    setError(null);
+
+    const { error: rpcErr } = await supabase.rpc("change_my_reservation_tables", {
+      p_reservation_id: reservation.id,
+      p_table_ids: modalSelectedTableIds,
+    });
+
+    if (rpcErr) {
+      setError(translateDbError(rpcErr));
+    } else {
+      setShowTableModal(false);
+      setSuccessMsg("Meja reservasi berhasil diperbarui!");
+      await loadAll();
+    }
+    setChangingTables(false);
+  };
+
+  // Cancel reservation via v0.5 cancel_reservation RPC
+  const handleCancelReservation = async () => {
+    if (!reservation) return;
+    const reason = window.prompt(
+      "Alasan pembatalan reservasi (opsional):",
+      "Perubahan rencana"
+    );
+    if (reason === null) return; // cancelled prompt
 
     setCancelling(true);
     setError(null);
 
-    const { error: updErr } = await supabase
-      .from("reservations")
-      .update({ status: "dibatalkan" })
-      .eq("id", reservation.id);
+    const { error: rpcErr } = await supabase.rpc("cancel_reservation", {
+      p_reservation_id: reservation.id,
+      p_reason: reason.trim() || null,
+    });
 
-    if (updErr) {
-      setError(translateDbError(updErr));
+    if (rpcErr) {
+      setError(translateDbError(rpcErr));
     } else {
+      setSuccessMsg("Reservasi berhasil dibatalkan.");
       await loadAll();
     }
     setCancelling(false);
@@ -156,23 +332,44 @@ function ReservationDetailContent() {
   const paidTotal = payments
     .filter((p) => p.status === "berhasil")
     .reduce((sum, p) => sum + Number(p.amount), 0);
+
   const remainingAmount = invoice
     ? Math.max(0, Number(invoice.total_amount) - paidTotal)
     : 0;
 
+  const tableCodes =
+    reservationTables.length > 0
+      ? reservationTables
+          .map((rt) => rt.dining_tables?.code)
+          .filter(Boolean)
+          .join(", ")
+      : reservation.dining_tables?.code || "Meja";
+
+  const areaName =
+    (reservationTables[0]?.dining_tables?.area) ||
+    reservation.dining_tables?.area ||
+    "Indoor";
+
   const canCancel =
-    reservation.status === "menunggu_validasi" ||
+    reservation.status === "menunggu_pembayaran" ||
     reservation.status === "dikonfirmasi";
+
+  const latestPayment = payments[0] || null;
+  const isPendingVerification =
+    reservation.status === "menunggu_verifikasi" ||
+    (latestPayment && latestPayment.status === "menunggu");
+
+  const lastFailedPayment = payments.find((p) => p.status === "gagal") || null;
 
   return (
     <div className="max-w-5xl mx-auto px-4 sm:px-6 lg:px-8 py-10 space-y-8">
       <div className="flex items-center justify-between">
         <Link
           href="/riwayat"
-          className="inline-flex items-center gap-1.5 text-sm text-lumiere-muted hover:text-lumiere-cream transition"
+          className="inline-flex items-center gap-1.5 text-sm text-lumiere-muted hover:text-lumiere-cream transition font-serif"
         >
-          <ArrowLeft className="w-4 h-4" />
-          Kembali ke Riwayat Reservasi
+          <ArrowLeft className="w-4 h-4 text-lumiere-gold" />
+          Back to My Reservations
         </Link>
       </div>
 
@@ -180,14 +377,20 @@ function ReservationDetailContent() {
         <div className="p-4 rounded-2xl bg-emerald-500/15 border border-emerald-500/30 text-emerald-200 text-sm flex items-start gap-3">
           <CheckCircle2 className="w-5 h-5 text-emerald-400 shrink-0 mt-0.5" />
           <div>
-            <p className="font-semibold">
-              Pengajuan Reservasi Berhasil Dikirim!
+            <p className="font-semibold font-serif">
+              Reservasi Berhasil Dibuat! Tagihan Langsung Terbit
             </p>
             <p className="text-xs text-emerald-200/80 mt-0.5">
-              Simpan kode & barcode di bawah ini. Staf kami akan segera
-              memvalidasi reservasi Anda dan menerbitkan tagihan DP 50%.
+              Silakan lakukan pembayaran DP 50% atau bayar penuh di bawah ini untuk mengunci meja Anda secara resmi.
             </p>
           </div>
+        </div>
+      )}
+
+      {successMsg && (
+        <div className="p-4 rounded-xl bg-emerald-500/15 border border-emerald-500/30 text-emerald-200 text-sm flex items-center gap-2.5">
+          <CheckCircle2 className="w-4 h-4 text-emerald-400 shrink-0" />
+          <span>{successMsg}</span>
         </div>
       )}
 
@@ -198,9 +401,26 @@ function ReservationDetailContent() {
         </div>
       )}
 
+      {/* Rejection / Failed notice if previously rejected */}
+      {lastFailedPayment && reservation.status === "menunggu_pembayaran" && (
+        <div className="p-4 rounded-2xl bg-rose-500/15 border border-rose-500/30 text-rose-200 text-sm space-y-2">
+          <div className="flex items-center gap-2 font-bold text-rose-300">
+            <XCircle className="w-4 h-4 text-rose-400" />
+            <span>Bukti Pembayaran Sebelumnya Ditolak oleh Staf</span>
+          </div>
+          <p className="text-xs text-rose-200/90">
+            <strong>Catatan Staf:</strong>{" "}
+            {lastFailedPayment.verification_note ||
+              "Bukti transfer tidak jelas atau nominal tidak sesuai."}
+          </p>
+          <p className="text-xs text-rose-200/80">
+            Meja Anda telah dilepas kembali ke status draft. Silakan unggah bukti yang benar di bawah, atau pilih meja lain jika meja sebelumnya sudah tidak tersedia.
+          </p>
+        </div>
+      )}
+
       {/* Top Card: Italian Luxury VIP Ticket & Barcode */}
       <div className="relative rounded-3xl p-6 sm:p-8 bg-gradient-to-br from-[#09251F] via-[#071F1A] to-[#04120F] border border-[#C8A96A]/35 shadow-[0_25px_80px_rgba(0,0,0,0.85)] grid grid-cols-1 lg:grid-cols-3 gap-8 items-center overflow-hidden">
-        {/* Subtle Watermark */}
         <div className="absolute -right-8 -bottom-8 opacity-[0.035] pointer-events-none">
           <ItalianCrest className="w-80 h-80" />
         </div>
@@ -215,6 +435,9 @@ function ReservationDetailContent() {
             <ReservationStatusBadge status={reservation.status} />
             {order && <OrderStatusBadge status={order.status} />}
             {invoice && <InvoiceStatusBadge status={invoice.payment_status} />}
+            {invoice?.refund_status && invoice.refund_status !== "tidak_ada" && (
+              <RefundStatusBadge status={invoice.refund_status} />
+            )}
           </div>
 
           <h1 className="font-serif text-3xl sm:text-4xl font-bold text-[#F7F6F1]">
@@ -240,9 +463,7 @@ function ReservationDetailContent() {
                 Table & Guests
               </span>
               <span className="font-semibold text-lumiere-gold font-serif">
-                Table {reservation.dining_tables?.code} (
-                {reservation.dining_tables?.area}) · {reservation.guest_count}{" "}
-                Guests
+                Table {tableCodes} ({areaName}) · {reservation.guest_count} Guests
               </span>
             </div>
             <div>
@@ -270,36 +491,312 @@ function ReservationDetailContent() {
             </div>
           )}
 
-          {reservation.status === "ditolak" && reservation.rejection_reason && (
+          {reservation.cancellation_reason && (
             <div className="p-3.5 rounded-xl bg-rose-500/15 border border-rose-500/30 text-xs text-rose-200">
-              <strong>Alasan Penolakan:</strong> {reservation.rejection_reason}
+              <strong>Alasan Pembatalan:</strong> {reservation.cancellation_reason}
             </div>
           )}
 
-          {canCancel && (
-            <div className="pt-2 print:hidden">
+          <div className="flex flex-wrap items-center gap-3 pt-2 print:hidden">
+            {reservation.status === "menunggu_pembayaran" && (
+              <button
+                type="button"
+                onClick={openChangeTableModal}
+                className="btn-secondary text-xs px-3.5 py-1.5 font-serif"
+              >
+                Ganti Pilihan Meja
+              </button>
+            )}
+
+            {canCancel && (
               <button
                 type="button"
                 onClick={handleCancelReservation}
                 disabled={cancelling}
-                className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-rose-500/15 hover:bg-rose-500/25 border border-rose-500/30 text-rose-300 text-xs font-semibold transition"
+                className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-rose-500/15 hover:bg-rose-500/25 border border-rose-500/30 text-rose-300 text-xs font-semibold transition font-serif"
               >
                 <XCircle className="w-4 h-4" />
                 {cancelling ? "Membatalkan..." : "Batalkan Reservasi"}
               </button>
-            </div>
-          )}
+            )}
+          </div>
         </div>
 
         {/* Vector Barcode */}
         <div>
           <BarcodeSVG value={reservation.reservation_code} />
           <p className="text-[11px] text-center text-lumiere-muted mt-2">
-            Tunjukkan barcode ini kepada staf saat tiba di restoran untuk
-            verifikasi check-in.
+            Tunjukkan barcode ini kepada staf saat tiba di restoran untuk verifikasi check-in.
           </p>
         </div>
       </div>
+
+      {/* SELF-SERVICE PAYMENT SUBMISSION CARD (v0.5) */}
+      {reservation.status === "menunggu_pembayaran" && invoice && (
+        <div className="glass-card p-6 sm:p-8 space-y-6 border-lumiere-gold/40 shadow-2xl">
+          <div className="flex items-center gap-2">
+            <CreditCard className="w-5 h-5 text-lumiere-gold" />
+            <h2 className="font-serif text-xl font-bold text-lumiere-cream">
+              Pembayaran Mandiri & Kunci Meja
+            </h2>
+          </div>
+
+          <div className="p-4 rounded-xl bg-amber-500/10 border border-amber-500/20 text-xs text-amber-200">
+            <strong className="block mb-1">Status: Belum Terkunci</strong>
+            Meja Anda saat ini berstatus draft dan belum terkunci. Meja akan terkunci secara otomatis setelah Anda mengunggah bukti pembayaran di bawah ini.
+          </div>
+
+          <form onSubmit={handleSubmitPayment} className="space-y-6">
+            {/* Pilihan Nominal (DP vs Penuh) */}
+            <div className="space-y-2">
+              <label className="text-xs font-serif font-bold uppercase tracking-wider text-lumiere-gold block">
+                Pilih Nominal Pembayaran
+              </label>
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                <button
+                  type="button"
+                  onClick={() => setPayChoice("dp_50")}
+                  className={`p-4 rounded-2xl border text-left transition ${
+                    payChoice === "dp_50"
+                      ? "bg-lumiere-gold text-obsidian-950 border-amber-300 font-bold shadow-lg"
+                      : "bg-obsidian-900 border-white/10 text-lumiere-cream hover:border-lumiere-gold/40"
+                  }`}
+                >
+                  <div className="text-xs uppercase tracking-wide">
+                    Bayar Uang Muka (DP 50%)
+                  </div>
+                  <div className="text-xl font-serif mt-1">
+                    {formatIDR(invoice.dp_amount)}
+                  </div>
+                  <div className="text-[11px] opacity-80 mt-1 font-light">
+                    Sisa {formatIDR(invoice.total_amount - invoice.dp_amount)} dilunasi saat check-in.
+                  </div>
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => setPayChoice("penuh")}
+                  className={`p-4 rounded-2xl border text-left transition ${
+                    payChoice === "penuh"
+                      ? "bg-lumiere-gold text-obsidian-950 border-amber-300 font-bold shadow-lg"
+                      : "bg-obsidian-900 border-white/10 text-lumiere-cream hover:border-lumiere-gold/40"
+                  }`}
+                >
+                  <div className="text-xs uppercase tracking-wide">
+                    Bayar Penuh (100% Lunas)
+                  </div>
+                  <div className="text-xl font-serif mt-1">
+                    {formatIDR(invoice.total_amount)}
+                  </div>
+                  <div className="text-[11px] opacity-80 mt-1 font-light">
+                    Bebas antre pembayaran sisa saat santap di restoran.
+                  </div>
+                </button>
+              </div>
+            </div>
+
+            {/* Pilihan Metode Transfer vs QRIS */}
+            <div className="space-y-2">
+              <label className="text-xs font-serif font-bold uppercase tracking-wider text-lumiere-gold block">
+                Metode Pembayaran Daring
+              </label>
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                <button
+                  type="button"
+                  onClick={() => setPayMethod("transfer")}
+                  className={`p-3.5 rounded-xl border flex items-center gap-3 transition ${
+                    payMethod === "transfer"
+                      ? "bg-[#09251F] border-lumiere-gold text-lumiere-gold font-bold"
+                      : "bg-obsidian-900 border-white/10 text-lumiere-muted hover:text-lumiere-cream"
+                  }`}
+                >
+                  <CreditCard className="w-5 h-5 shrink-0" />
+                  <div className="text-left">
+                    <div className="text-xs font-semibold">Transfer Bank</div>
+                    <div className="text-[10px] opacity-75 font-light">
+                      BCA / Mandiri / BNI / BRI
+                    </div>
+                  </div>
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => setPayMethod("qris")}
+                  className={`p-3.5 rounded-xl border flex items-center gap-3 transition ${
+                    payMethod === "qris"
+                      ? "bg-[#09251F] border-lumiere-gold text-lumiere-gold font-bold"
+                      : "bg-obsidian-900 border-white/10 text-lumiere-muted hover:text-lumiere-cream"
+                  }`}
+                >
+                  <QrCode className="w-5 h-5 shrink-0" />
+                  <div className="text-left">
+                    <div className="text-xs font-semibold">QRIS Statis / Dinamis</div>
+                    <div className="text-[10px] opacity-75 font-light">
+                      Scan via GoPay, OVO, Dana, BCA Mobile
+                    </div>
+                  </div>
+                </button>
+              </div>
+            </div>
+
+            {/* Instruksi Rekening / QRIS */}
+            {payMethod === "transfer" && (
+              <div className="p-4 rounded-2xl bg-obsidian-900 border border-white/10 space-y-3">
+                <span className="text-xs font-serif font-bold uppercase tracking-wider text-lumiere-gold block">
+                  Rekening Tujuan Restoran
+                </span>
+                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 p-3 rounded-xl bg-obsidian-950 border border-white/10">
+                  <div>
+                    <span className="text-[11px] text-lumiere-muted block">
+                      Bank {restaurant?.bank_name || "BCA"}
+                    </span>
+                    <span className="text-lg font-mono font-bold text-lumiere-gold tracking-wider">
+                      {restaurant?.bank_account_number || "8830 1928 331"}
+                    </span>
+                    <span className="text-xs text-lumiere-cream block font-light">
+                      a.n. {restaurant?.bank_account_name || "Lumière Bar & Resto"}
+                    </span>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={handleCopyBank}
+                    className="btn-secondary text-xs px-3 py-1.5 flex items-center gap-1.5 self-start sm:self-center font-serif"
+                  >
+                    {copiedBank ? (
+                      <>
+                        <Check className="w-3.5 h-3.5 text-emerald-400" />
+                        <span>Tersalin</span>
+                      </>
+                    ) : (
+                      <>
+                        <Copy className="w-3.5 h-3.5" />
+                        <span>Salin No. Rekening</span>
+                      </>
+                    )}
+                  </button>
+                </div>
+              </div>
+            )}
+
+            {payMethod === "qris" && (
+              <div className="p-4 rounded-2xl bg-obsidian-900 border border-white/10 space-y-3 text-center">
+                <span className="text-xs font-serif font-bold uppercase tracking-wider text-lumiere-gold block">
+                  Scan QRIS Resmi Lumière
+                </span>
+                {restaurant?.qris_path ? (
+                  <div className="max-w-[200px] mx-auto p-2 rounded-xl bg-white">
+                    <img
+                      src={getStoragePublicUrl(restaurant.qris_path) || ""}
+                      alt="QRIS Code"
+                      className="w-full h-auto"
+                    />
+                  </div>
+                ) : (
+                  <div className="max-w-[220px] mx-auto p-4 rounded-2xl bg-white text-obsidian-950 flex flex-col items-center">
+                    <QrCode className="w-36 h-36" />
+                    <span className="text-[10px] font-bold mt-1">LUMIERE BAR & RESTO</span>
+                    <span className="text-[9px] text-zinc-500">NMID: ID10293847561</span>
+                  </div>
+                )}
+                <p className="text-xs text-lumiere-muted">
+                  Buka aplikasi mobile banking atau e-wallet Anda, scan kode QR di atas, dan masukkan nominal persis:{" "}
+                  <strong className="text-lumiere-gold">
+                    {formatIDR(
+                      payChoice === "dp_50"
+                        ? invoice.dp_amount
+                        : invoice.total_amount
+                    )}
+                  </strong>
+                </p>
+              </div>
+            )}
+
+            {/* File Upload Bukti */}
+            <div className="space-y-2">
+              <label className="text-xs font-serif font-bold uppercase tracking-wider text-lumiere-gold block">
+                Unggah Foto / Screenshot Bukti Transfer *
+              </label>
+              <input
+                type="file"
+                accept="image/*,application/pdf"
+                required
+                onChange={(e) => setProofFile(e.target.files?.[0] || null)}
+                className="input-dark file:mr-4 file:py-2 file:px-4 file:rounded-xl file:border-0 file:text-xs file:font-semibold file:bg-lumiere-gold file:text-obsidian-950 hover:file:brightness-110 cursor-pointer text-xs"
+              />
+              <p className="text-[11px] text-lumiere-muted">
+                Format yang diterima: JPG, PNG, WEBP, atau PDF. Maksimal 5MB.
+              </p>
+            </div>
+
+            <button
+              type="submit"
+              disabled={uploadingPay || !proofFile}
+              className="btn-primary w-full py-3.5 text-sm font-serif tracking-wide shadow-xl shadow-lumiere-gold/20"
+            >
+              <ShieldCheck className="w-4 h-4" />
+              {uploadingPay
+                ? "Mengirim Bukti & Mengunci Meja..."
+                : `Kirim Bukti Pembayaran (${formatIDR(
+                    payChoice === "dp_50"
+                      ? invoice.dp_amount
+                      : invoice.total_amount
+                  )}) & Kunci Meja`}
+            </button>
+          </form>
+        </div>
+      )}
+
+      {/* AWAITING VERIFICATION NOTICE */}
+      {isPendingVerification && (
+        <div className="p-5 rounded-2xl bg-blue-500/15 border border-blue-500/30 text-blue-200 text-sm flex items-start gap-3">
+          <Clock className="w-5 h-5 text-blue-400 shrink-0 mt-0.5 animate-spin" />
+          <div className="space-y-1">
+            <p className="font-semibold font-serif text-blue-300">
+              Bukti Pembayaran Sedang Diverifikasi oleh Staf
+            </p>
+            <p className="text-xs text-blue-200/90 leading-relaxed">
+              Meja Anda telah terkunci secara aman di sistem. Staf reservasi kami akan mencocokkan mutasi rekening dalam beberapa menit. Status reservasi akan otomatis berganti ke <strong>Dikonfirmasi</strong> setelah diverifikasi.
+            </p>
+          </div>
+        </div>
+      )}
+
+      {/* REFUND NOTICE CARD IF APPLICABLE */}
+      {invoice?.refund_status && invoice.refund_status !== "tidak_ada" && (
+        <div className="p-5 rounded-2xl bg-[#09251F] border border-amber-500/40 text-sm space-y-2">
+          <div className="flex items-center justify-between">
+            <span className="font-serif font-bold text-amber-300 flex items-center gap-1.5">
+              <Sparkles className="w-4 h-4 text-lumiere-gold" />
+              Informasi Pengembalian Dana (Refund)
+            </span>
+            <RefundStatusBadge status={invoice.refund_status} />
+          </div>
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs pt-1">
+            <div>
+              <span className="text-lumiere-muted block">Nominal yang Dikembalikan</span>
+              <span className="font-bold text-emerald-400 text-sm">
+                {formatIDR(invoice.refund_amount)}
+              </span>
+            </div>
+            {Number(invoice.forfeited_amount) > 0 && (
+              <div>
+                <span className="text-lumiere-muted block">DP yang Dikenakan Hangus</span>
+                <span className="font-bold text-rose-400 text-sm">
+                  {formatIDR(invoice.forfeited_amount)}
+                </span>
+              </div>
+            )}
+            {invoice.refund_reference && (
+              <div className="sm:col-span-2">
+                <span className="text-lumiere-muted block">Referensi Transfer Refund</span>
+                <span className="font-mono text-lumiere-cream">
+                  {invoice.refund_reference}
+                </span>
+              </div>
+            )}
+          </div>
+        </div>
+      )}
 
       {/* Menu Ordered & Invoice Details */}
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
@@ -314,7 +811,10 @@ function ReservationDetailContent() {
 
           <div className="divide-y divide-white/5 text-sm">
             {items.map((item) => {
-              const photoUrl = getMenuItemImageUrl(null, item.menu_items?.name);
+              const photoUrl = getMenuItemImageUrl(
+                item.menu_items?.photo_path,
+                item.menu_items?.name
+              );
               return (
                 <div
                   key={item.id}
@@ -346,7 +846,7 @@ function ReservationDetailContent() {
           </div>
         </div>
 
-        {/* Invoice & Payment Breakdown (FR-24) */}
+        {/* Invoice & Payment Breakdown */}
         <div className="glass-card p-6 space-y-4">
           <div className="flex items-center justify-between">
             <div className="flex items-center gap-2">
@@ -365,11 +865,7 @@ function ReservationDetailContent() {
           {!invoice ? (
             <div className="p-5 rounded-xl bg-obsidian-900 border border-white/10 text-xs text-lumiere-muted space-y-1.5">
               <p className="font-semibold text-lumiere-cream">
-                Tagihan Belum Diterbitkan
-              </p>
-              <p>
-                Tagihan resmi (termasuk rincian DP 50%) akan otomatis muncul di
-                sini setelah staf menyetujui pengajuan reservasi Anda.
+                Tagihan Sedang Dimuat
               </p>
             </div>
           ) : (
@@ -394,7 +890,7 @@ function ReservationDetailContent() {
                   <span>{formatIDR(invoice.dp_amount)}</span>
                 </div>
                 <div className="flex justify-between text-emerald-400">
-                  <span>Total Pembayaran Diterima</span>
+                  <span>Total Pembayaran Berhasil</span>
                   <span className="font-semibold">{formatIDR(paidTotal)}</span>
                 </div>
                 <div className="flex justify-between text-sm font-bold text-lumiere-cream pt-1 border-t border-white/10">
@@ -419,9 +915,14 @@ function ReservationDetailContent() {
                         </span>{" "}
                         · <span className="uppercase">{p.method}</span>
                         <div className="text-[11px] text-lumiere-muted mt-0.5">
-                          {formatDateTimeID(p.paid_at)}
+                          {formatDateTimeID(p.paid_at || p.created_at)}
                           {p.reference_no ? ` · Ref: ${p.reference_no}` : ""}
                         </div>
+                        {p.verification_note && (
+                          <div className="text-[10px] text-rose-300 mt-0.5">
+                            Catatan: {p.verification_note}
+                          </div>
+                        )}
                       </div>
                       <div className="text-right space-y-1">
                         <div className="font-bold text-lumiere-cream">
@@ -470,6 +971,87 @@ function ReservationDetailContent() {
                 </span>
               </div>
             ))}
+          </div>
+        </div>
+      )}
+
+      {/* MODAL GANTI MEJA UNTUK DRAFT (v0.5) */}
+      {showTableModal && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/80 backdrop-blur-sm animate-page-enter">
+          <div className="glass-card max-w-lg w-full p-6 space-y-4 border-lumiere-gold/40 shadow-2xl max-h-[90vh] overflow-y-auto">
+            <div className="flex items-center justify-between">
+              <h3 className="font-serif text-lg font-bold text-lumiere-cream">
+                Pilih Meja Pengganti
+              </h3>
+              <button
+                type="button"
+                onClick={() => setShowTableModal(false)}
+                className="text-lumiere-muted hover:text-white"
+              >
+                <XCircle className="w-5 h-5" />
+              </button>
+            </div>
+
+            <p className="text-xs text-lumiere-muted">
+              Pilih meja yang tersedia untuk {reservation.guest_count} pengunjung. Anda dapat memilih beberapa meja jika dibutuhkan.
+            </p>
+
+            {loadingAvail ? (
+              <div className="p-8 text-center text-xs text-lumiere-gold animate-pulse">
+                Memuat ketersediaan meja...
+              </div>
+            ) : availableTables.length === 0 ? (
+              <div className="p-6 text-center text-xs text-rose-300">
+                Tidak ada meja lain yang tersedia pada jam ini. Silakan ubah jam reservasi Anda.
+              </div>
+            ) : (
+              <div className="grid grid-cols-2 gap-2.5 max-h-60 overflow-y-auto p-1">
+                {availableTables.map((t) => {
+                  const sel = modalSelectedTableIds.includes(t.id);
+                  return (
+                    <button
+                      key={t.id}
+                      type="button"
+                      onClick={() =>
+                        setModalSelectedTableIds((prev) =>
+                          prev.includes(t.id)
+                            ? prev.filter((x) => x !== t.id)
+                            : [...prev, t.id]
+                        )
+                      }
+                      className={`p-3 rounded-xl border text-left transition ${
+                        sel
+                          ? "bg-lumiere-gold text-obsidian-950 font-bold border-amber-300"
+                          : "bg-obsidian-900 border-white/10 text-lumiere-cream hover:border-lumiere-gold/40"
+                      }`}
+                    >
+                      <div className="text-sm font-bold font-serif">{t.code}</div>
+                      <div className="text-[10px] opacity-80">
+                        {t.area || "Indoor"} · Kapasitas {t.capacity}
+                      </div>
+                    </button>
+                  );
+                })}
+              </div>
+            )}
+
+            <div className="flex items-center justify-end gap-3 pt-3 border-t border-white/10">
+              <button
+                type="button"
+                onClick={() => setShowTableModal(false)}
+                className="btn-secondary text-xs"
+              >
+                Batal
+              </button>
+              <button
+                type="button"
+                disabled={modalSelectedTableIds.length === 0 || changingTables}
+                onClick={handleSaveChangedTables}
+                className="btn-primary text-xs px-4 py-2"
+              >
+                {changingTables ? "Menyimpan..." : "Simpan Pilihan Meja"}
+              </button>
+            </div>
           </div>
         </div>
       )}

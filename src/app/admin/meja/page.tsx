@@ -2,37 +2,65 @@
 
 import React, { useEffect, useState } from "react";
 import { createClient } from "@/lib/supabase/client";
-import { translateDbError } from "@/lib/utils";
-import type { DiningTable } from "@/types/database";
-import { Plus, Edit3, Trash2, CheckCircle2, AlertCircle } from "lucide-react";
+import { translateDbError, formatDateTimeID } from "@/lib/utils";
+import type { DiningTable, TableBlock } from "@/types/database";
+import {
+  Plus,
+  Edit3,
+  Trash2,
+  CheckCircle2,
+  AlertCircle,
+  Lock,
+  Unlock,
+  ShieldAlert,
+} from "lucide-react";
 
 export default function AdminTablesPage() {
   const supabase = createClient();
 
   const [tables, setTables] = useState<DiningTable[]>([]);
+  const [blocks, setBlocks] = useState<TableBlock[]>([]);
   const [loading, setLoading] = useState(true);
+
+  // Form Meja
   const [editingId, setEditingId] = useState<number | null>(null);
   const [code, setCode] = useState("");
   const [capacity, setCapacity] = useState(4);
   const [area, setArea] = useState("Indoor");
   const [isActive, setIsActive] = useState(true);
   const [saving, setSaving] = useState(false);
+
+  // Form Penutupan Meja (Table Block)
+  const [blockTableId, setBlockTableId] = useState<number | "">("");
+  const [blockStart, setBlockStart] = useState("");
+  const [blockEnd, setBlockEnd] = useState("");
+  const [blockReason, setBlockReason] = useState("");
+  const [blockingBusy, setBlockingBusy] = useState(false);
+
   const [feedback, setFeedback] = useState<{
     type: "success" | "error";
     text: string;
   } | null>(null);
 
-  const loadTables = async () => {
-    const { data } = await supabase
-      .from("dining_tables")
-      .select("*")
-      .order("code", { ascending: true });
-    setTables((data as DiningTable[]) || []);
+  const loadData = async () => {
+    const [tRes, bRes] = await Promise.all([
+      supabase
+        .from("dining_tables")
+        .select("*")
+        .order("code", { ascending: true }),
+      supabase
+        .from("table_blocks")
+        .select("*, dining_tables(code, area)")
+        .order("starts_at", { ascending: false }),
+    ]);
+
+    setTables((tRes.data as DiningTable[]) || []);
+    setBlocks((bRes.data as TableBlock[]) || []);
     setLoading(false);
   };
 
   useEffect(() => {
-    loadTables();
+    loadData();
   }, []);
 
   const resetForm = () => {
@@ -68,7 +96,7 @@ export default function AdminTablesPage() {
     } else {
       resetForm();
       setFeedback({ type: "success", text: "Data meja berhasil disimpan." });
-      await loadTables();
+      await loadData();
     }
     setSaving(false);
   };
@@ -81,7 +109,7 @@ export default function AdminTablesPage() {
     if (error) {
       setFeedback({ type: "error", text: translateDbError(error) });
     } else {
-      await loadTables();
+      await loadData();
     }
   };
 
@@ -98,19 +126,68 @@ export default function AdminTablesPage() {
       setFeedback({ type: "error", text: translateDbError(error) });
     } else {
       setFeedback({ type: "success", text: "Meja berhasil dihapus." });
-      await loadTables();
+      await loadData();
     }
+  };
+
+  // Block Table RPC
+  const handleBlockTableSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!blockTableId || !blockStart || !blockEnd || !blockReason.trim()) return;
+
+    setBlockingBusy(true);
+    setFeedback(null);
+
+    const { error: rpcErr } = await supabase.rpc("block_table", {
+      p_table_id: Number(blockTableId),
+      p_starts_at: blockStart.replace("T", " ") + ":00",
+      p_ends_at: blockEnd.replace("T", " ") + ":00",
+      p_reason: blockReason.trim(),
+    });
+
+    if (rpcErr) {
+      setFeedback({ type: "error", text: translateDbError(rpcErr) });
+    } else {
+      setBlockReason("");
+      setBlockStart("");
+      setBlockEnd("");
+      setBlockTableId("");
+      setFeedback({
+        type: "success",
+        text: "Meja berhasil ditutup pada rentang waktu yang ditentukan.",
+      });
+      await loadData();
+    }
+    setBlockingBusy(false);
+  };
+
+  // Unblock Table RPC
+  const handleUnblock = async (blockId: number) => {
+    if (!window.confirm("Buka kembali penutupan meja ini?")) return;
+    setBlockingBusy(true);
+    setFeedback(null);
+
+    const { error: rpcErr } = await supabase.rpc("unblock_table", {
+      p_block_id: blockId,
+    });
+
+    if (rpcErr) {
+      setFeedback({ type: "error", text: translateDbError(rpcErr) });
+    } else {
+      setFeedback({ type: "success", text: "Penutupan meja berhasil dibuka." });
+      await loadData();
+    }
+    setBlockingBusy(false);
   };
 
   return (
     <div className="space-y-8">
       <div>
         <h1 className="font-serif text-3xl font-bold text-lumiere-cream">
-          Kelola Meja & Kapasitas
+          Kelola Meja & Penutupan Meja
         </h1>
         <p className="text-sm text-lumiere-muted mt-1">
-          Atur kode meja, kapasitas maksimal tamu (1–50), area ruangan, dan
-          status aktif meja.
+          Atur kode meja, kapasitas maksimal tamu (1–50), area ruangan, serta penutupan sementara untuk maintenance atau event VIP.
         </p>
       </div>
 
@@ -131,7 +208,7 @@ export default function AdminTablesPage() {
         </div>
       )}
 
-      {/* Form */}
+      {/* Form Meja */}
       <div className="glass-card p-6">
         <h2 className="font-serif text-lg font-bold text-lumiere-cream mb-4">
           {editingId ? "Edit Meja" : "Tambah Meja Baru"}
@@ -147,10 +224,9 @@ export default function AdminTablesPage() {
             <input
               type="text"
               required
-              maxLength={10}
               value={code}
               onChange={(e) => setCode(e.target.value)}
-              placeholder="Contoh: T14 / VIP04"
+              placeholder="mis. T-1, VIP-2"
               className="input-dark uppercase"
             />
           </div>
@@ -175,9 +251,9 @@ export default function AdminTablesPage() {
               onChange={(e) => setArea(e.target.value)}
               className="input-dark"
             >
-              <option value="Indoor">Indoor</option>
-              <option value="Outdoor">Outdoor</option>
-              <option value="VIP">VIP</option>
+              <option value="Indoor">Indoor (Sala Principale)</option>
+              <option value="Outdoor">Outdoor (Terrazza)</option>
+              <option value="VIP">VIP (Salotto Privato)</option>
             </select>
           </div>
           <label className="flex items-center gap-2 px-3.5 py-2.5 rounded-xl bg-obsidian-900 border border-white/15 text-sm cursor-pointer">
@@ -269,6 +345,133 @@ export default function AdminTablesPage() {
                 </div>
               </div>
             ))}
+      </div>
+
+      {/* PENUTUPAN MEJA SEMENTARA (TABLE BLOCKS - v0.5) */}
+      <div className="glass-card p-6 space-y-6 border-lumiere-gold/30">
+        <div className="flex items-center gap-2">
+          <Lock className="w-5 h-5 text-lumiere-gold" />
+          <div>
+            <h2 className="font-serif text-lg font-bold text-lumiere-cream">
+              Penutupan Meja Sementara (Maintenance / Private Event)
+            </h2>
+            <p className="text-xs text-lumiere-muted">
+              Tutup meja pada rentang tanggal dan jam tertentu agar tidak bisa dipilih oleh pelanggan.
+            </p>
+          </div>
+        </div>
+
+        <form
+          onSubmit={handleBlockTableSubmit}
+          className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-4 items-end"
+        >
+          <div>
+            <label className="block text-xs text-lumiere-muted mb-1">
+              Pilih Meja *
+            </label>
+            <select
+              required
+              value={blockTableId}
+              onChange={(e) => setBlockTableId(Number(e.target.value))}
+              className="input-dark text-xs"
+            >
+              <option value="">-- Pilih Meja --</option>
+              {tables.map((t) => (
+                <option key={t.id} value={t.id}>
+                  {t.code} ({t.area} · {t.capacity}p)
+                </option>
+              ))}
+            </select>
+          </div>
+
+          <div>
+            <label className="block text-xs text-lumiere-muted mb-1">
+              Mulai Penutupan *
+            </label>
+            <input
+              type="datetime-local"
+              required
+              value={blockStart}
+              onChange={(e) => setBlockStart(e.target.value)}
+              className="input-dark text-xs"
+            />
+          </div>
+
+          <div>
+            <label className="block text-xs text-lumiere-muted mb-1">
+              Selesai Penutupan *
+            </label>
+            <input
+              type="datetime-local"
+              required
+              value={blockEnd}
+              onChange={(e) => setBlockEnd(e.target.value)}
+              className="input-dark text-xs"
+            />
+          </div>
+
+          <div>
+            <label className="block text-xs text-lumiere-muted mb-1">
+              Alasan Penutupan *
+            </label>
+            <input
+              type="text"
+              required
+              value={blockReason}
+              onChange={(e) => setBlockReason(e.target.value)}
+              placeholder="mis. Reservasi offline / Renovasi"
+              className="input-dark text-xs"
+            />
+          </div>
+
+          <button
+            type="submit"
+            disabled={blockingBusy}
+            className="btn-primary py-2.5 text-xs font-serif flex items-center justify-center gap-1.5"
+          >
+            <Lock className="w-4 h-4" />
+            {blockingBusy ? "Menyimpan..." : "Tutup Meja"}
+          </button>
+        </form>
+
+        {/* List of active blocks */}
+        {blocks.length > 0 && (
+          <div className="space-y-2 pt-2 border-t border-white/10">
+            <span className="text-xs font-semibold text-lumiere-muted uppercase tracking-wider block">
+              Daftar Meja yang Ditutup
+            </span>
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+              {blocks.map((b) => (
+                <div
+                  key={b.id}
+                  className="p-3.5 rounded-xl bg-obsidian-900 border border-white/10 flex items-center justify-between text-xs"
+                >
+                  <div className="space-y-1">
+                    <div className="font-bold font-serif text-lumiere-gold flex items-center gap-1.5">
+                      <ShieldAlert className="w-3.5 h-3.5 text-rose-400" />
+                      Meja {b.dining_tables?.code} ({b.dining_tables?.area})
+                    </div>
+                    <div className="text-lumiere-cream">
+                      {formatDateTimeID(b.starts_at)} – {formatDateTimeID(b.ends_at)}
+                    </div>
+                    <div className="text-[11px] text-lumiere-muted italic">
+                      Alasan: {b.reason}
+                    </div>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => handleUnblock(b.id)}
+                    disabled={blockingBusy}
+                    className="btn-secondary text-xs px-3 py-1.5 flex items-center gap-1 font-serif text-emerald-400 border-emerald-500/30 hover:bg-emerald-500/10"
+                  >
+                    <Unlock className="w-3.5 h-3.5" />
+                    Buka
+                  </button>
+                </div>
+              ))}
+            </div>
+          </div>
+        )}
       </div>
     </div>
   );

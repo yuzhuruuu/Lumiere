@@ -14,7 +14,7 @@ import {
   ReservationStatusBadge,
   InvoiceStatusBadge,
 } from "@/components/StatusBadge";
-import type { Reservation, Invoice } from "@/types/database";
+import type { Reservation, Invoice, ReservationTable } from "@/types/database";
 import {
   QrCode,
   Search,
@@ -24,10 +24,12 @@ import {
   Users,
   ChevronRight,
   RefreshCw,
+  ShieldCheck,
 } from "lucide-react";
 
 type StaffReservationRow = Reservation & {
   invoices?: Invoice[] | Invoice | null;
+  reservation_tables?: ReservationTable[];
 };
 
 export default function StaffDashboardPage() {
@@ -39,7 +41,7 @@ export default function StaffDashboardPage() {
   const [dateFilter, setDateFilter] = useState<string>("");
   const [searchQuery, setSearchQuery] = useState<string>("");
 
-  // Barcode / Code Verification State (FR-17 & FR-18)
+  // Barcode / Code Verification State
   const [scanCode, setScanCode] = useState("");
   const [scanning, setScanning] = useState(false);
   const [scannedRes, setScannedRes] = useState<StaffReservationRow | null>(null);
@@ -51,7 +53,9 @@ export default function StaffDashboardPage() {
     setLoading(true);
     const { data } = await supabase
       .from("reservations")
-      .select("*, dining_tables(code, area, capacity), invoices(*)")
+      .select(
+        "*, dining_tables(code, area, capacity), reservation_tables(*, dining_tables(code, area, capacity)), invoices(*)"
+      )
       .order("reservation_date", { ascending: false })
       .order("start_time", { ascending: true });
 
@@ -63,7 +67,7 @@ export default function StaffDashboardPage() {
     fetchReservations();
   }, []);
 
-  // Cari reservasi via barcode / kode (FR-17)
+  // Cari reservasi via barcode / kode
   const handleVerifyBarcode = async (e: React.FormEvent) => {
     e.preventDefault();
     const cleaned = scanCode.trim().toUpperCase();
@@ -76,7 +80,9 @@ export default function StaffDashboardPage() {
 
     const { data, error } = await supabase
       .from("reservations")
-      .select("*, dining_tables(code, area, capacity), invoices(*)")
+      .select(
+        "*, dining_tables(code, area, capacity), reservation_tables(*, dining_tables(code, area, capacity)), invoices(*)"
+      )
       .eq("reservation_code", cleaned)
       .maybeSingle();
 
@@ -93,18 +99,18 @@ export default function StaffDashboardPage() {
 
     if (found.status === "check_in") {
       setScanError(
-        "Reservasi ini SUDAH melakukan check-in sebelumnya (check-in berulang dicegah)."
+        "Reservasi ini SUDAH melakukan check-in sebelumnya."
       );
     } else if (found.status !== "dikonfirmasi") {
       setScanError(
-        `Reservasi berstatus "${found.status.toUpperCase()}" dan tidak dapat dilakukan check-in.`
+        `Reservasi berstatus "${found.status.toUpperCase()}". Check-in hanya dapat dilakukan untuk reservasi berstatus DIKONFIRMASI (DP terverifikasi).`
       );
     }
 
     setScanning(false);
   };
 
-  // Konfirmasi Check-In dari hasil scan (FR-18)
+  // Konfirmasi Check-In dari hasil scan (trigger database otomatis membuat pesanan dapur 'orders')
   const handleConfirmCheckIn = async () => {
     if (!scannedRes || scannedRes.status !== "dikonfirmasi") return;
     setCheckingIn(true);
@@ -121,8 +127,16 @@ export default function StaffDashboardPage() {
     if (error) {
       setScanError(translateDbError(error));
     } else {
+      const tableCodes =
+        scannedRes.reservation_tables && scannedRes.reservation_tables.length > 0
+          ? scannedRes.reservation_tables
+              .map((rt) => rt.dining_tables?.code)
+              .filter(Boolean)
+              .join(", ")
+          : scannedRes.dining_tables?.code || "";
+
       setScanSuccess(
-        `Check-in berhasil untuk ${scannedRes.reservation_code} (${scannedRes.contact_name}) di Meja ${scannedRes.dining_tables?.code}!`
+        `Check-in berhasil untuk ${scannedRes.reservation_code} (${scannedRes.contact_name}) di Meja ${tableCodes}! Pesanan dapur otomatis diteruskan.`
       );
       setScannedRes({ ...scannedRes, status: "check_in" });
       await fetchReservations();
@@ -132,8 +146,12 @@ export default function StaffDashboardPage() {
 
   const stats = useMemo(() => {
     return {
-      pending: reservations.filter((r) => r.status === "menunggu_validasi")
-        .length,
+      awaitingVerification: reservations.filter(
+        (r) => r.status === "menunggu_verifikasi"
+      ).length,
+      awaitingPayment: reservations.filter(
+        (r) => r.status === "menunggu_pembayaran"
+      ).length,
       confirmed: reservations.filter((r) => r.status === "dikonfirmasi").length,
       checkedIn: reservations.filter((r) => r.status === "check_in").length,
       completed: reservations.filter((r) => r.status === "selesai").length,
@@ -161,14 +179,13 @@ export default function StaffDashboardPage() {
       <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4">
         <div>
           <span className="text-xs font-semibold uppercase tracking-widest text-lumiere-gold">
-            Operasional Restoran
+            Operasional Restoran · v0.5
           </span>
           <h1 className="font-serif text-3xl font-bold text-lumiere-cream mt-1">
             Dashboard Staf Lumière
           </h1>
           <p className="text-sm text-lumiere-muted mt-1">
-            Validasi pengajuan reservasi, verifikasi barcode check-in, kelola
-            pesanan dapur, dan catat pembayaran.
+            Verifikasi bukti transfer/QRIS pelanggan, check-in tamu hari-H, catat pelunasan di restoran, dan kelola pesanan dapur.
           </p>
         </div>
         <button onClick={fetchReservations} className="btn-secondary">
@@ -179,45 +196,47 @@ export default function StaffDashboardPage() {
 
       {/* KPI Cards */}
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
-        <div className="glass-card p-5">
-          <div className="text-xs text-lumiere-muted">Menunggu Validasi</div>
-          <div className="text-3xl font-bold text-amber-400 mt-1">
-            {stats.pending}
+        <div className="glass-card p-5 border-blue-500/30">
+          <div className="text-xs text-blue-300 font-semibold">
+            Antrean Verifikasi Pembayaran
+          </div>
+          <div className="text-3xl font-bold text-blue-400 mt-1">
+            {stats.awaitingVerification}
           </div>
           <div className="text-[11px] text-lumiere-muted mt-1">
-            Perlu persetujuan staf
+            Bukti transfer diunggah pelanggan
           </div>
         </div>
         <div className="glass-card p-5">
-          <div className="text-xs text-lumiere-muted">Dikonfirmasi</div>
+          <div className="text-xs text-emerald-300 font-semibold">Dikonfirmasi (Lunas DP)</div>
           <div className="text-3xl font-bold text-emerald-400 mt-1">
             {stats.confirmed}
           </div>
           <div className="text-[11px] text-lumiere-muted mt-1">
-            Siap kedatangan & DP
+            Meja terkunci, siap tiba hari-H
           </div>
         </div>
         <div className="glass-card p-5">
-          <div className="text-xs text-lumiere-muted">Sedang Check-In</div>
+          <div className="text-xs text-sky-300 font-semibold">Sedang Check-In</div>
           <div className="text-3xl font-bold text-sky-400 mt-1">
             {stats.checkedIn}
           </div>
           <div className="text-[11px] text-lumiere-muted mt-1">
-            Tamu aktif di lokasi
+            Tamu aktif santap di restoran
           </div>
         </div>
         <div className="glass-card p-5">
-          <div className="text-xs text-lumiere-muted">Selesai</div>
-          <div className="text-3xl font-bold text-lumiere-cream mt-1">
-            {stats.completed}
+          <div className="text-xs text-lumiere-muted font-semibold">Menunggu Pembayaran</div>
+          <div className="text-3xl font-bold text-amber-400 mt-1">
+            {stats.awaitingPayment}
           </div>
           <div className="text-[11px] text-lumiere-muted mt-1">
-            Total kunjungan selesai
+            Draft reservasi pelanggan
           </div>
         </div>
       </div>
 
-      {/* BARCODE CHECK-IN VERIFIER (FR-17 & FR-18) */}
+      {/* BARCODE CHECK-IN VERIFIER */}
       <div className="glass-card p-6 border-lumiere-gold/30 space-y-4">
         <div className="flex items-center gap-2.5">
           <div className="w-9 h-9 rounded-xl bg-lumiere-gold/15 flex items-center justify-center text-lumiere-gold">
@@ -225,11 +244,11 @@ export default function StaffDashboardPage() {
           </div>
           <div>
             <h2 className="font-serif text-lg font-bold text-lumiere-cream">
-              Verifikasi Barcode & Check-In Cepat
+              Verifikasi Barcode & Check-In Tamu
             </h2>
             <p className="text-xs text-lumiere-muted">
               Pindai barcode pelanggan atau masukkan kode reservasi (contoh:{" "}
-              <code className="text-lumiere-gold">RSV-261116-00001</code>).
+              <code className="text-lumiere-gold">RSV-261128-00001</code>).
             </p>
           </div>
         </div>
@@ -242,15 +261,15 @@ export default function StaffDashboardPage() {
             type="text"
             value={scanCode}
             onChange={(e) => setScanCode(e.target.value)}
-            placeholder="Scan / ketik kode RSV-YYMMDD-00001..."
-            className="input-dark font-mono uppercase flex-1"
+            placeholder="Ketik atau scan kode reservasi..."
+            className="input-dark flex-1 uppercase tracking-wider font-mono text-sm"
           />
           <button
             type="submit"
             disabled={scanning || !scanCode.trim()}
-            className="btn-primary shrink-0"
+            className="btn-primary whitespace-nowrap"
           >
-            {scanning ? "Memeriksa..." : "Periksa Kode"}
+            {scanning ? "Mencari..." : "Cari Reservasi"}
           </button>
         </form>
 
@@ -269,49 +288,57 @@ export default function StaffDashboardPage() {
         )}
 
         {scannedRes && (
-          <div className="p-4 rounded-xl bg-obsidian-900 border border-white/10 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+          <div className="p-4 rounded-2xl bg-obsidian-900 border border-white/10 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
             <div className="space-y-1">
               <div className="flex items-center gap-2">
-                <span className="font-mono font-bold text-sm text-lumiere-gold">
+                <span className="font-mono text-sm font-bold text-lumiere-gold">
                   {scannedRes.reservation_code}
                 </span>
                 <ReservationStatusBadge status={scannedRes.status} />
               </div>
-              <div className="text-sm font-semibold text-lumiere-cream">
-                {scannedRes.contact_name} · Meja{" "}
-                {scannedRes.dining_tables?.code} ({scannedRes.guest_count}{" "}
-                tamu)
+              <div className="font-semibold text-lumiere-cream">
+                {scannedRes.contact_name} ({scannedRes.contact_phone})
               </div>
               <div className="text-xs text-lumiere-muted">
+                Meja:{" "}
+                <strong className="text-lumiere-gold">
+                  {scannedRes.reservation_tables?.length
+                    ? scannedRes.reservation_tables
+                        .map((rt) => rt.dining_tables?.code)
+                        .filter(Boolean)
+                        .join(", ")
+                    : scannedRes.dining_tables?.code}
+                </strong>{" "}
+                · {scannedRes.guest_count} Tamu ·{" "}
                 {formatDateID(scannedRes.reservation_date)} ·{" "}
                 {formatTimeShort(scannedRes.start_time)} WIB
               </div>
             </div>
 
-            <div className="flex items-center gap-2">
+            <div className="flex items-center gap-3">
               {scannedRes.status === "dikonfirmasi" && (
                 <button
                   type="button"
                   onClick={handleConfirmCheckIn}
                   disabled={checkingIn}
-                  className="btn-primary"
+                  className="btn-primary text-xs px-4 py-2"
                 >
-                  <CheckCircle2 className="w-4 h-4" />
+                  <ShieldCheck className="w-4 h-4" />
                   {checkingIn ? "Memproses..." : "Konfirmasi Check-In"}
                 </button>
               )}
               <Link
                 href={`/staf/reservasi/${scannedRes.id}`}
-                className="btn-secondary"
+                className="btn-secondary text-xs px-3.5 py-2"
               >
-                Buka Detail
+                Buka Detail Reservasi
               </Link>
             </div>
           </div>
         )}
       </div>
 
-      {/* RESERVATION LIST & FILTERS (FR-14) */}
+      {/* RESERVATION LIST & FILTERS */}
       <div className="space-y-4">
         <div className="glass-card p-4 flex flex-col md:flex-row gap-3">
           <div className="relative flex-1">
@@ -333,14 +360,16 @@ export default function StaffDashboardPage() {
           <select
             value={statusFilter}
             onChange={(e) => setStatusFilter(e.target.value)}
-            className="input-dark md:w-52"
+            className="input-dark md:w-56"
           >
             <option value="all">Semua Status</option>
-            <option value="menunggu_validasi">Menunggu Validasi</option>
+            <option value="menunggu_verifikasi">
+              Antrean Verifikasi Pembayaran ({stats.awaitingVerification})
+            </option>
+            <option value="menunggu_pembayaran">Menunggu Pembayaran</option>
             <option value="dikonfirmasi">Dikonfirmasi</option>
             <option value="check_in">Check-In</option>
             <option value="selesai">Selesai</option>
-            <option value="ditolak">Ditolak</option>
             <option value="dibatalkan">Dibatalkan</option>
             <option value="tidak_hadir">Tidak Hadir</option>
           </select>
@@ -362,6 +391,15 @@ export default function StaffDashboardPage() {
               const inv = Array.isArray(r.invoices)
                 ? r.invoices[0]
                 : r.invoices || null;
+
+              const tableCodes =
+                r.reservation_tables && r.reservation_tables.length > 0
+                  ? r.reservation_tables
+                      .map((rt) => rt.dining_tables?.code)
+                      .filter(Boolean)
+                      .join(", ")
+                  : r.dining_tables?.code || "Meja";
+
               return (
                 <Link
                   key={r.id}
@@ -377,6 +415,11 @@ export default function StaffDashboardPage() {
                         <ReservationStatusBadge status={r.status} />
                         {inv && (
                           <InvoiceStatusBadge status={inv.payment_status} />
+                        )}
+                        {r.status === "menunggu_verifikasi" && (
+                          <span className="px-2 py-0.5 rounded text-[10px] font-bold bg-blue-500/20 text-blue-300 border border-blue-500/40 animate-pulse">
+                            Perlu Verifikasi Bukti
+                          </span>
                         )}
                       </div>
                       <div className="font-semibold text-base text-lumiere-cream">
@@ -397,26 +440,22 @@ export default function StaffDashboardPage() {
                         </span>
                         <span className="inline-flex items-center gap-1">
                           <Users className="w-3.5 h-3.5 text-lumiere-gold" />
-                          Meja {r.dining_tables?.code} ({r.guest_count} org)
+                          Meja {tableCodes} ({r.guest_count} org)
                         </span>
                       </div>
                     </div>
 
                     <div className="flex items-center justify-between sm:justify-end gap-4 pt-2 sm:pt-0 border-t sm:border-t-0 border-white/10">
                       <div className="text-left sm:text-right">
-                        {inv ? (
+                        {inv && (
                           <>
                             <div className="text-[11px] text-lumiere-muted">
-                              Tagihan
+                              Total Tagihan
                             </div>
                             <div className="text-sm font-bold text-lumiere-cream">
                               {formatIDR(inv.total_amount)}
                             </div>
                           </>
-                        ) : (
-                          <span className="text-xs text-amber-300 font-medium">
-                            Perlu Validasi
-                          </span>
                         )}
                       </div>
                       <ChevronRight className="w-5 h-5 text-lumiere-muted group-hover:text-lumiere-gold transition" />

@@ -66,10 +66,10 @@ export default function ReservasiPage() {
   const [durationMinutes, setDurationMinutes] = useState(120);
   const [guestCount, setGuestCount] = useState(2);
 
-  // Step 2 Table State
+  // Step 2 Multi-Table State (v0.5 Cinema-style)
   const [occupiedTableIds, setOccupiedTableIds] = useState<number[]>([]);
   const [loadingTables, setLoadingTables] = useState(false);
-  const [selectedTableId, setSelectedTableId] = useState<number | null>(null);
+  const [selectedTableIds, setSelectedTableIds] = useState<number[]>([]);
 
   // Step 3 Cart State: menu_item_id -> quantity
   const [cart, setCart] = useState<Record<number, number>>({});
@@ -194,25 +194,36 @@ export default function ReservasiPage() {
       const json = await res.json();
       const occ: number[] = json.occupiedTableIds || [];
       setOccupiedTableIds(occ);
-      if (selectedTableId && occ.includes(selectedTableId)) {
-        setSelectedTableId(null);
-      }
+      // Deselect any table that is now occupied
+      setSelectedTableIds((prev) => prev.filter((id) => !occ.includes(id)));
     } catch {
       setOccupiedTableIds([]);
     } finally {
       setLoadingTables(false);
     }
 
-    // Reset meja jika kapasitas tidak lagi mencukupi
-    if (selectedTableId) {
-      const t = tables.find((tbl) => tbl.id === selectedTableId);
-      if (!t || t.capacity < guestCount) {
-        setSelectedTableId(null);
-      }
-    }
-
     setStep(2);
   };
+
+  // Selected tables data & capacity calculations
+  const selectedTables = useMemo(
+    () => tables.filter((t) => selectedTableIds.includes(t.id)),
+    [tables, selectedTableIds]
+  );
+
+  const totalSelectedCapacity = useMemo(
+    () => selectedTables.reduce((sum, t) => sum + t.capacity, 0),
+    [selectedTables]
+  );
+
+  const isCapacityMet = totalSelectedCapacity >= guestCount;
+
+  // Excessive check: if >1 tables, removing smallest must not still satisfy guestCount
+  const isExcessiveSelection = useMemo(() => {
+    if (selectedTables.length <= 1) return false;
+    const minCap = Math.min(...selectedTables.map((t) => t.capacity));
+    return totalSelectedCapacity - minCap >= guestCount;
+  }, [selectedTables, totalSelectedCapacity, guestCount]);
 
   // Hitungan subtotal, pajak, total, dan DP
   const minOrderAmount = Number(restaurant?.min_order_amount ?? 300000);
@@ -251,8 +262,26 @@ export default function ReservasiPage() {
     });
   };
 
+  const handleToggleTable = (tableId: number) => {
+    setError(null);
+    setSelectedTableIds((prev) =>
+      prev.includes(tableId)
+        ? prev.filter((id) => id !== tableId)
+        : [...prev, tableId]
+    );
+  };
+
   const handleSubmitReservation = async () => {
-    if (!selectedTableId || shortfall > 0 || cartItemsList.length === 0) return;
+    if (
+      selectedTableIds.length === 0 ||
+      !isCapacityMet ||
+      isExcessiveSelection ||
+      shortfall > 0 ||
+      cartItemsList.length === 0
+    ) {
+      return;
+    }
+
     setSubmitting(true);
     setError(null);
 
@@ -269,7 +298,7 @@ export default function ReservasiPage() {
       p_start_time: startTime,
       p_duration_minutes: durationMinutes,
       p_guest_count: guestCount,
-      p_table_id: selectedTableId,
+      p_table_ids: selectedTableIds,
       p_items: payloadItems,
       p_notes: notes.trim() || null,
     });
@@ -282,8 +311,6 @@ export default function ReservasiPage() {
 
     router.push(`/riwayat/${data.id}?created=1`);
   };
-
-  const selectedTable = tables.find((t) => t.id === selectedTableId) || null;
 
   const filteredMenus = useMemo(() => {
     if (activeCategory === "all") return menus;
@@ -305,7 +332,7 @@ export default function ReservasiPage() {
       <div className="relative rounded-3xl p-6 sm:p-8 bg-gradient-to-br from-[#09251F] via-[#071F1A] to-[#04120F] border border-[#C8A96A]/30 shadow-[0_20px_60px_rgba(0,0,0,0.8)] overflow-hidden">
         <div className="space-y-2">
           <div className="inline-flex items-center gap-2 px-3.5 py-1 rounded-full bg-[#071F1A] border border-[#C8A96A]/35 text-[#C8A96A] text-xs font-serif uppercase tracking-[0.25em]">
-            <span>✦ Table Reservation · Est. MMXXVI</span>
+            <span>✦ Self-Service Reservation · Est. MMXXVI</span>
           </div>
           <h1 className="font-serif text-3xl sm:text-4xl font-bold text-[#F7F6F1]">
             Table Reservation & Curated Menu
@@ -321,7 +348,7 @@ export default function ReservasiPage() {
       <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
         {[
           { num: 1, stepLabel: "Step I", title: "Date & Guests", sub: "Schedule & Contact" },
-          { num: 2, stepLabel: "Step II", title: "Choose Table", sub: "2D Seating Map" },
+          { num: 2, stepLabel: "Step II", title: "Choose Table", sub: "Cinema-style Seating" },
           { num: 3, stepLabel: "Step III", title: "Select Menu", sub: "Course Pre-Order" },
           { num: 4, stepLabel: "Step IV", title: "Confirmation", sub: "Review & Submit" },
         ].map((s) => {
@@ -339,7 +366,11 @@ export default function ReservasiPage() {
               }`}
             >
               <div className="flex items-center justify-between">
-                <span className={`text-[10px] font-serif uppercase tracking-widest ${active ? "text-[#071F1A]/80 font-bold" : "text-[#C8A96A]"}`}>
+                <span
+                  className={`text-[10px] font-serif uppercase tracking-widest ${
+                    active ? "text-[#071F1A]/80 font-bold" : "text-[#C8A96A]"
+                  }`}
+                >
                   {s.stepLabel}
                 </span>
                 {done && <CheckCircle2 className="w-3.5 h-3.5 text-emerald-400" />}
@@ -347,7 +378,11 @@ export default function ReservasiPage() {
               <div className="text-xs sm:text-sm font-serif font-bold truncate mt-1">
                 {s.title}
               </div>
-              <div className={`text-[10px] truncate ${active ? "text-[#071F1A]/80" : "text-[#A2B8AF]/70"}`}>
+              <div
+                className={`text-[10px] truncate ${
+                  active ? "text-[#071F1A]/80" : "text-[#A2B8AF]/70"
+                }`}
+              >
                 {s.sub}
               </div>
             </div>
@@ -357,20 +392,28 @@ export default function ReservasiPage() {
 
       {/* Error Alert */}
       {error && (
-        <div className="p-4 rounded-xl bg-rose-500/15 border border-rose-500/30 text-rose-200 text-sm flex items-start gap-3">
+        <div className="p-4 rounded-2xl bg-rose-500/15 border border-rose-500/30 text-rose-200 text-sm flex items-start gap-3 animate-page-enter">
           <AlertCircle className="w-5 h-5 text-rose-400 shrink-0 mt-0.5" />
-          <div>{error}</div>
+          <div className="space-y-1">
+            <span className="font-semibold">Perhatian:</span>
+            <p className="text-xs sm:text-sm text-rose-200/90">{error}</p>
+          </div>
         </div>
       )}
 
       {/* STEP 1: JADWAL & KONTAK */}
       {step === 1 && (
         <div className="glass-card p-6 sm:p-8 space-y-6 animate-page-enter">
-          <h2 className="font-serif text-xl font-bold text-lumiere-cream">
-            1. Identitas Pemesan & Jadwal Kunjungan
-          </h2>
+          <div className="flex items-center gap-2">
+            <span className="px-2.5 py-0.5 rounded-full text-[10px] font-bold uppercase tracking-wider bg-lumiere-gold/15 text-lumiere-gold border border-lumiere-gold/30">
+              Langkah 1
+            </span>
+            <h2 className="font-serif text-xl sm:text-2xl font-bold text-lumiere-cream">
+              Informasi Pemesan & Jadwal
+            </h2>
+          </div>
 
-          <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+          <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
             <div>
               <label className="block text-xs font-medium text-lumiere-muted mb-1.5">
                 Nama Lengkap Pemesan *
@@ -379,37 +422,40 @@ export default function ReservasiPage() {
                 type="text"
                 value={contactName}
                 onChange={(e) => setContactName(e.target.value)}
+                placeholder="mis. Budi Santoso"
                 className="input-dark"
-                placeholder="Nama pemesan"
+                required
               />
             </div>
             <div>
               <label className="block text-xs font-medium text-lumiere-muted mb-1.5">
-                Nomor Telepon / WA *
+                Nomor WhatsApp / Telepon *
               </label>
               <input
                 type="tel"
                 value={contactPhone}
                 onChange={(e) => setContactPhone(e.target.value)}
+                placeholder="mis. 081234567890"
                 className="input-dark"
-                placeholder="081234567890"
+                required
               />
             </div>
             <div>
               <label className="block text-xs font-medium text-lumiere-muted mb-1.5">
-                Email Konfirmasi *
+                Alamat Email *
               </label>
               <input
                 type="email"
                 value={contactEmail}
                 onChange={(e) => setContactEmail(e.target.value)}
-                className="input-dark"
                 placeholder="nama@email.com"
+                className="input-dark"
+                required
               />
             </div>
           </div>
 
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 pt-2">
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
             <div>
               <label className="block text-xs font-medium text-lumiere-muted mb-1.5">
                 Tanggal Reservasi *
@@ -429,7 +475,6 @@ export default function ReservasiPage() {
               </label>
               <input
                 type="time"
-                step={1800}
                 value={startTime}
                 onChange={(e) => setStartTime(e.target.value)}
                 className="input-dark"
@@ -445,9 +490,9 @@ export default function ReservasiPage() {
                 onChange={(e) => setDurationMinutes(Number(e.target.value))}
                 className="input-dark"
               >
-                {DURATION_OPTIONS.map((mins) => (
-                  <option key={mins} value={mins}>
-                    {mins} Menit ({mins / 60} Jam)
+                {DURATION_OPTIONS.map((d) => (
+                  <option key={d} value={d} className="bg-obsidian-900">
+                    {d} Menit ({d / 60} Jam)
                   </option>
                 ))}
               </select>
@@ -455,7 +500,7 @@ export default function ReservasiPage() {
 
             <div>
               <label className="block text-xs font-medium text-lumiere-muted mb-1.5">
-                Jumlah Pengunjung (1–50) *
+                Jumlah Pengunjung *
               </label>
               <input
                 type="number"
@@ -510,7 +555,7 @@ export default function ReservasiPage() {
         </div>
       )}
 
-      {/* STEP 2: PILIH MEJA (DENAH RESTORAN - BIOSKOP STYLE) */}
+      {/* STEP 2: PILIH MEJA (DENAH RESTORAN - BIOSKOP STYLE MULTI-TABLE) */}
       {step === 2 && (
         <div className="glass-card p-6 sm:p-8 space-y-6 animate-page-enter">
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
@@ -539,14 +584,14 @@ export default function ReservasiPage() {
 
           <RestaurantFloorPlan
             tables={tables}
-            selectedTableId={selectedTableId}
+            selectedTableIds={selectedTableIds}
             occupiedTableIds={occupiedTableIds}
             guestCount={guestCount}
-            onSelectTable={(tableId) => {
-              setError(null);
-              setSelectedTableId(tableId);
-            }}
+            onToggleTable={handleToggleTable}
             onContinue={() => {
+              if (selectedTableIds.length === 0 || !isCapacityMet || isExcessiveSelection) {
+                return;
+              }
               setError(null);
               setStep(3);
             }}
@@ -563,231 +608,195 @@ export default function ReservasiPage() {
             </button>
             <button
               type="button"
-              disabled={!selectedTableId}
+              disabled={selectedTableIds.length === 0 || !isCapacityMet || isExcessiveSelection}
               onClick={() => {
                 setError(null);
                 setStep(3);
               }}
               className="btn-primary"
             >
-              Lanjut Pilih Menu
+              Lanjut Pilih Menu ({selectedTableIds.length} Meja Terpilih)
               <ArrowRight className="w-4 h-4" />
             </button>
           </div>
         </div>
       )}
 
-      {/* STEP 3: PILIH MENU (MINIMAL Rp300.000) */}
+      {/* STEP 3: PILIH MENU */}
       {step === 3 && (
-        <div className="grid grid-cols-1 lg:grid-cols-3 gap-6 animate-page-enter">
-          {/* Menu List */}
-          <div className="lg:col-span-2 glass-card p-6 space-y-5">
-            <div>
-              <h2 className="font-serif text-xl font-bold text-lumiere-cream">
-                3. Pre-Order Hidangan
-              </h2>
-              <p className="text-xs text-lumiere-muted mt-0.5">
-                Minimal subtotal pemesanan menu adalah{" "}
-                <strong className="text-lumiere-gold">
-                  {formatIDR(minOrderAmount)}
-                </strong>{" "}
-                (sebelum pajak {taxPct}%).
-              </p>
+        <div className="space-y-6 animate-page-enter">
+          <div className="glass-card p-6 sm:p-8 space-y-4">
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+              <div>
+                <div className="flex items-center gap-2">
+                  <span className="px-2.5 py-0.5 rounded-full text-[10px] font-bold uppercase tracking-wider bg-lumiere-gold/15 text-lumiere-gold border border-lumiere-gold/30">
+                    Langkah 3
+                  </span>
+                  <h2 className="font-serif text-xl sm:text-2xl font-bold text-lumiere-cream">
+                    Pre-Order Menu
+                  </h2>
+                </div>
+                <p className="text-xs text-lumiere-muted mt-1">
+                  Pilih menu minimal{" "}
+                  <strong className="text-lumiere-gold">
+                    {formatIDR(minOrderAmount)}
+                  </strong>{" "}
+                  sebagai syarat reservasi. Menu akan langsung disiapkan saat Anda check-in.
+                </p>
+              </div>
+
+              {/* Status Minimal Order Bar */}
+              <div className="p-3 rounded-2xl bg-obsidian-900 border border-white/10 text-right min-w-[200px]">
+                <div className="text-[11px] text-lumiere-muted">Subtotal Menu</div>
+                <div className="text-lg font-bold text-lumiere-gold font-serif">
+                  {formatIDR(subtotal)}
+                </div>
+                {shortfall > 0 ? (
+                  <div className="text-[10px] text-amber-400 font-medium">
+                    Kurang {formatIDR(shortfall)} dari minimal
+                  </div>
+                ) : (
+                  <div className="text-[10px] text-emerald-400 font-medium flex items-center justify-end gap-1">
+                    <CheckCircle2 className="w-3 h-3" />
+                    Minimal Terpenuhi
+                  </div>
+                )}
+              </div>
             </div>
 
-            {/* Category Tabs */}
-            <div className="flex items-center gap-2 overflow-x-auto pb-1">
+            {/* Filter Kategori */}
+            <div className="flex items-center gap-2 overflow-x-auto pb-1 scrollbar-none">
               <button
                 type="button"
                 onClick={() => setActiveCategory("all")}
-                className={`px-3 py-1.5 rounded-xl text-xs font-semibold whitespace-nowrap ${
+                className={`px-3 py-1.5 rounded-xl text-xs font-serif transition ${
                   activeCategory === "all"
-                    ? "bg-lumiere-gold text-obsidian-950"
-                    : "bg-white/5 text-lumiere-muted hover:text-lumiere-cream"
+                    ? "bg-lumiere-gold text-obsidian-950 font-bold"
+                    : "bg-obsidian-900 text-lumiere-muted hover:text-lumiere-cream border border-white/10"
                 }`}
               >
-                Semua
+                Semua Kategori ({menus.length})
               </button>
-              {categories.map((cat) => (
+              {categories.map((c) => (
                 <button
-                  key={cat.id}
+                  key={c.id}
                   type="button"
-                  onClick={() => setActiveCategory(cat.id)}
-                  className={`px-3 py-1.5 rounded-xl text-xs font-semibold whitespace-nowrap ${
-                    activeCategory === cat.id
-                      ? "bg-lumiere-gold text-obsidian-950"
-                      : "bg-white/5 text-lumiere-muted hover:text-lumiere-cream"
+                  onClick={() => setActiveCategory(c.id)}
+                  className={`px-3 py-1.5 rounded-xl text-xs font-serif whitespace-nowrap transition ${
+                    activeCategory === c.id
+                      ? "bg-lumiere-gold text-obsidian-950 font-bold"
+                      : "bg-obsidian-900 text-lumiere-muted hover:text-lumiere-cream border border-white/10"
                   }`}
                 >
-                  {cat.name}
+                  {c.name}
                 </button>
               ))}
             </div>
-
-            <div className="space-y-3 max-h-[540px] overflow-y-auto pr-1">
-              {filteredMenus.map((item) => {
-                const qty = cart[item.id] || 0;
-                const photoUrl = getMenuItemImageUrl(item.photo_path, item.name);
-                return (
-                  <div
-                    key={item.id}
-                    className={`p-3.5 sm:p-4 rounded-2xl border flex items-center justify-between gap-3 sm:gap-4 transition-all duration-300 ${
-                      item.is_available
-                        ? "bg-[#071F1A]/90 border-[#C8A96A]/20 hover:border-[#C8A96A]/50"
-                        : "bg-[#051511]/40 border-white/5 opacity-55"
-                    }`}
-                  >
-                    <div className="flex items-center gap-3.5 min-w-0">
-                      <div className="w-16 h-16 sm:w-20 sm:h-20 rounded-xl overflow-hidden bg-[#051511] shrink-0 border border-[#C8A96A]/25 relative">
-                        <img
-                          src={photoUrl}
-                          alt={item.name}
-                          className="w-full h-full object-cover"
-                        />
-                      </div>
-                      <div className="min-w-0">
-                        <div className="flex items-center gap-2">
-                          <h3 className="font-serif font-bold text-sm text-[#F7F6F1] truncate">
-                            {item.name}
-                          </h3>
-                          {!item.is_available && (
-                            <span className="px-2 py-0.5 rounded bg-rose-500/20 text-rose-300 text-[10px] font-semibold">
-                              Sold Out
-                            </span>
-                          )}
-                        </div>
-                        <p className="text-xs text-[#A2B8AF] line-clamp-1 mt-0.5 font-light">
-                          {item.description}
-                        </p>
-                        <div className="text-sm font-serif font-bold text-[#C8A96A] mt-1">
-                          {formatIDR(item.price)}
-                        </div>
-                      </div>
-                    </div>
-
-                    {item.is_available ? (
-                      <div className="flex items-center gap-2 shrink-0">
-                        {qty > 0 && (
-                          <>
-                            <button
-                              type="button"
-                              onClick={() => updateCartQty(item.id, -1)}
-                              className="w-8 h-8 rounded-lg bg-white/10 hover:bg-white/20 flex items-center justify-center text-lumiere-cream"
-                            >
-                              <Minus className="w-3.5 h-3.5" />
-                            </button>
-                            <span className="w-6 text-center text-sm font-bold font-serif">
-                              {qty}
-                            </span>
-                          </>
-                        )}
-                        <button
-                          type="button"
-                          onClick={() => updateCartQty(item.id, 1)}
-                          className="w-8 h-8 rounded-lg bg-[#C8A96A] text-[#071F1A] hover:opacity-90 flex items-center justify-center font-bold shadow-md shadow-[#C8A96A]/20"
-                        >
-                          <Plus className="w-3.5 h-3.5" />
-                        </button>
-                      </div>
-                    ) : (
-                      <span className="text-xs text-[#A2B8AF] shrink-0 font-serif">
-                        Unavailable
-                      </span>
-                    )}
-                  </div>
-                );
-              })}
-            </div>
           </div>
 
-          {/* Sticky Summary & Min Order Validation */}
-          <div className="glass-card p-6 flex flex-col justify-between space-y-6 h-fit sticky top-20">
-            <div className="space-y-4">
-              <h3 className="font-serif text-lg font-bold text-lumiere-cream flex items-center gap-2">
-                <UtensilsCrossed className="w-4 h-4 text-lumiere-gold" />
-                Ringkasan Pesanan
-              </h3>
+          {/* Grid Menu Cards */}
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-5">
+            {filteredMenus.map((menu) => {
+              const qty = cart[menu.id] || 0;
+              const imgUrl = getMenuItemImageUrl(menu.photo_path, menu.name);
 
-              {/* Progress Bar Minimal Order */}
-              <div className="p-3.5 rounded-xl bg-obsidian-900 border border-white/10 space-y-2">
-                <div className="flex items-center justify-between text-xs">
-                  <span className="text-lumiere-muted">Syarat Minimum</span>
-                  <span className="font-semibold text-lumiere-cream">
-                    {formatIDR(minOrderAmount)}
-                  </span>
-                </div>
-                <div className="w-full h-2 rounded-full bg-white/10 overflow-hidden">
-                  <div
-                    className={`h-full transition-all ${
-                      shortfall === 0 ? "bg-emerald-400" : "bg-lumiere-amber"
-                    }`}
-                    style={{
-                      width: `${Math.min(
-                        100,
-                        Math.round((subtotal / Math.max(1, minOrderAmount)) * 100)
-                      )}%`,
-                    }}
-                  />
-                </div>
-                {shortfall > 0 ? (
-                  <p className="text-xs text-amber-300 font-medium">
-                    Kurang {formatIDR(shortfall)} lagi untuk dapat melanjutkan.
-                  </p>
-                ) : (
-                  <p className="text-xs text-emerald-400 font-medium flex items-center gap-1">
-                    <CheckCircle2 className="w-3.5 h-3.5" /> Minimal pembelian
-                    terpenuhi!
-                  </p>
-                )}
-              </div>
+              return (
+                <div
+                  key={menu.id}
+                  className="glass-card overflow-hidden flex flex-col justify-between group hover:border-lumiere-gold/40 transition duration-300"
+                >
+                  <div className="relative h-44 w-full overflow-hidden bg-obsidian-950">
+                    <img
+                      src={imgUrl}
+                      alt={menu.name}
+                      className="w-full h-full object-cover group-hover:scale-105 transition duration-500"
+                      loading="lazy"
+                    />
+                    <div className="absolute inset-0 bg-gradient-to-t from-obsidian-950 via-transparent to-transparent opacity-80" />
+                    <span className="absolute bottom-2 left-3 px-2 py-0.5 rounded text-[10px] font-medium bg-obsidian-950/80 backdrop-blur-md text-lumiere-gold border border-lumiere-gold/30">
+                      {menu.menu_categories?.name || "Menu"}
+                    </span>
+                  </div>
 
-              {/* Selected items */}
-              {cartItemsList.length === 0 ? (
-                <p className="text-xs text-lumiere-muted text-center py-6">
-                  Belum ada menu yang dipilih.
-                </p>
-              ) : (
-                <div className="space-y-2 max-h-48 overflow-y-auto text-xs">
-                  {cartItemsList.map(({ menu, quantity, subtotal: itemSub }) => (
-                    <div
-                      key={menu.id}
-                      className="flex items-center justify-between py-1.5 border-b border-white/5"
-                    >
-                      <span className="text-lumiere-cream truncate pr-2">
-                        {quantity}× {menu.name}
-                      </span>
-                      <span className="font-semibold text-lumiere-muted shrink-0">
-                        {formatIDR(itemSub)}
-                      </span>
+                  <div className="p-4 space-y-3 flex-1 flex flex-col justify-between">
+                    <div>
+                      <h3 className="font-serif font-bold text-sm text-lumiere-cream line-clamp-1">
+                        {menu.name}
+                      </h3>
+                      {menu.description && (
+                        <p className="text-xs text-lumiere-muted mt-1 line-clamp-2">
+                          {menu.description}
+                        </p>
+                      )}
                     </div>
-                  ))}
-                </div>
-              )}
 
-              {/* Totals */}
-              <div className="space-y-1.5 pt-2 border-t border-white/10 text-xs">
-                <div className="flex justify-between text-lumiere-muted">
-                  <span>Subtotal Menu</span>
-                  <span>{formatIDR(subtotal)}</span>
+                    <div className="flex items-center justify-between pt-2 border-t border-white/10">
+                      <span className="font-serif font-bold text-sm text-lumiere-gold">
+                        {formatIDR(menu.price)}
+                      </span>
+
+                      {qty === 0 ? (
+                        <button
+                          type="button"
+                          onClick={() => updateCartQty(menu.id, 1)}
+                          className="px-3 py-1.5 rounded-xl bg-lumiere-gold/15 text-lumiere-gold border border-lumiere-gold/30 text-xs font-semibold hover:bg-lumiere-gold hover:text-obsidian-950 transition flex items-center gap-1"
+                        >
+                          <Plus className="w-3 h-3" />
+                          Tambah
+                        </button>
+                      ) : (
+                        <div className="flex items-center gap-2 bg-obsidian-900 border border-lumiere-gold/40 rounded-xl p-1">
+                          <button
+                            type="button"
+                            onClick={() => updateCartQty(menu.id, -1)}
+                            className="w-6 h-6 rounded-lg bg-white/10 hover:bg-rose-500/20 text-lumiere-cream flex items-center justify-center transition"
+                          >
+                            <Minus className="w-3 h-3" />
+                          </button>
+                          <span className="text-xs font-bold w-5 text-center text-lumiere-gold">
+                            {qty}
+                          </span>
+                          <button
+                            type="button"
+                            onClick={() => updateCartQty(menu.id, 1)}
+                            className="w-6 h-6 rounded-lg bg-lumiere-gold text-obsidian-950 flex items-center justify-center font-bold hover:brightness-110 transition"
+                          >
+                            <Plus className="w-3 h-3" />
+                          </button>
+                        </div>
+                      )}
+                    </div>
+                  </div>
                 </div>
-                <div className="flex justify-between text-lumiere-muted">
-                  <span>Pajak Restoran ({taxPct}%)</span>
-                  <span>{formatIDR(taxAmount)}</span>
+              );
+            })}
+          </div>
+
+          {/* Bottom Bar Floating Cart */}
+          <div className="glass-card p-5 sticky bottom-4 z-30 shadow-2xl flex flex-col sm:flex-row items-center justify-between gap-4 border-lumiere-gold/40 backdrop-blur-xl">
+            <div className="flex items-center gap-4 w-full sm:w-auto">
+              <div className="w-12 h-12 rounded-2xl bg-lumiere-gold/20 border border-lumiere-gold/40 flex items-center justify-center text-lumiere-gold shrink-0">
+                <UtensilsCrossed className="w-6 h-6" />
+              </div>
+              <div>
+                <div className="text-xs text-lumiere-muted">
+                  {cartItemsList.length} Menu Terpilih · Subtotal
                 </div>
-                <div className="flex justify-between text-sm font-bold text-lumiere-cream pt-1">
-                  <span>Estimasi Total Tagihan</span>
-                  <span className="text-lumiere-gold">
-                    {formatIDR(totalAmount)}
-                  </span>
-                </div>
-                <div className="flex justify-between text-xs text-amber-300 pt-1">
-                  <span>Wajib DP ({dpPct}% setelah disetujui)</span>
-                  <span className="font-semibold">{formatIDR(dpAmount)}</span>
+                <div className="text-xl font-serif font-bold text-lumiere-cream">
+                  {formatIDR(subtotal)}
                 </div>
               </div>
             </div>
 
-            <div className="space-y-2">
+            <div className="flex items-center gap-3 w-full sm:w-auto">
+              <button
+                type="button"
+                onClick={() => setStep(2)}
+                className="btn-secondary whitespace-nowrap"
+              >
+                <ArrowLeft className="w-4 h-4" />
+                Ganti Meja
+              </button>
               <button
                 type="button"
                 disabled={shortfall > 0 || cartItemsList.length === 0}
@@ -795,18 +804,14 @@ export default function ReservasiPage() {
                   setError(null);
                   setStep(4);
                 }}
-                className="btn-primary w-full"
+                className={`btn-primary whitespace-nowrap ${
+                  shortfall > 0 || cartItemsList.length === 0
+                    ? "opacity-50 cursor-not-allowed pointer-events-none"
+                    : ""
+                }`}
               >
                 Lanjut ke Konfirmasi
                 <ArrowRight className="w-4 h-4" />
-              </button>
-              <button
-                type="button"
-                onClick={() => setStep(2)}
-                className="btn-secondary w-full"
-              >
-                <ArrowLeft className="w-4 h-4" />
-                Ganti Meja
               </button>
             </div>
           </div>
@@ -814,10 +819,10 @@ export default function ReservasiPage() {
       )}
 
       {/* STEP 4: KONFIRMASI AKHIR */}
-      {step === 4 && selectedTable && (
+      {step === 4 && selectedTables.length > 0 && (
         <div className="glass-card p-6 sm:p-8 space-y-6 animate-page-enter">
           <h2 className="font-serif text-xl font-bold text-lumiere-cream">
-            4. Konfirmasi & Kirim Reservasi
+            4. Konfirmasi & Buat Reservasi
           </h2>
 
           <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
@@ -851,8 +856,8 @@ export default function ReservasiPage() {
               <div className="flex justify-between">
                 <span className="text-lumiere-muted">Meja & Kapasitas</span>
                 <span className="font-bold text-lumiere-gold">
-                  Meja {selectedTable.code} ({selectedTable.area}) ·{" "}
-                  {guestCount}/{selectedTable.capacity} Tamu
+                  Meja {selectedTables.map((t) => t.code).join(", ")} · {guestCount}/
+                  {totalSelectedCapacity} Tamu
                 </span>
               </div>
             </div>
@@ -896,8 +901,7 @@ export default function ReservasiPage() {
 
           <div>
             <label className="block text-xs font-medium text-lumiere-muted mb-1.5">
-              Catatan Tambahan (Opsional — mis. alergi makanan, kursi bayi,
-              ulang tahun)
+              Catatan Tambahan (Opsional — mis. alergi makanan, kursi bayi, ulang tahun)
             </label>
             <textarea
               rows={3}
@@ -911,12 +915,10 @@ export default function ReservasiPage() {
           <div className="p-4 rounded-xl bg-amber-500/10 border border-amber-500/25 text-xs text-amber-200 flex items-start gap-2.5">
             <Info className="w-4 h-4 text-amber-400 shrink-0 mt-0.5" />
             <span>
-              Setelah dikirim, status reservasi menjadi{" "}
-              <strong>Menunggu Validasi</strong>. Pembayaran DP 50% dilakukan
-              setelah staf menyetujui pengajuan dan menerbitkan tagihan.
-              {restaurant && restaurant.pending_timeout_minutes > 0
-                ? ` Reservasi yang tidak divalidasi dalam ${restaurant.pending_timeout_minutes} menit akan dibatalkan otomatis oleh sistem.`
-                : ""}
+              <strong>Reservasi Mandiri Instan:</strong> Tagihan Anda langsung terbit
+              dengan status <strong>Menunggu Pembayaran</strong>. Setelah reservasi dibuat,
+              segera lakukan pembayaran DP (50%) atau bayar penuh dan unggah bukti transfer/QRIS
+              agar meja Anda terkunci resmi di sistem.
             </span>
           </div>
 
@@ -937,7 +939,7 @@ export default function ReservasiPage() {
               className="btn-primary px-7 py-3"
             >
               <Sparkles className="w-4 h-4" />
-              {submitting ? "Memproses Reservasi..." : "Kirim Pengajuan Reservasi"}
+              {submitting ? "Memproses Reservasi..." : "Buat Reservasi & Lanjut Pembayaran"}
             </button>
           </div>
         </div>

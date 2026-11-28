@@ -4,7 +4,7 @@ import React, { useEffect, useState } from "react";
 import { createClient } from "@/lib/supabase/client";
 import { translateDbError } from "@/lib/utils";
 import type { RestaurantProfile } from "@/types/database";
-import { Save, Upload, CheckCircle2, AlertCircle } from "lucide-react";
+import { Save, Upload, CheckCircle2, AlertCircle, CreditCard } from "lucide-react";
 
 export default function AdminRestaurantProfilePage() {
   const supabase = createClient();
@@ -71,7 +71,13 @@ export default function AdminRestaurantProfilePage() {
         min_order_amount: Number(form.min_order_amount ?? 300000),
         dp_percentage: Number(form.dp_percentage ?? 50),
         tax_percentage: Number(form.tax_percentage ?? 10),
-        pending_timeout_minutes: Number(form.pending_timeout_minutes ?? 30),
+        pending_timeout_minutes: Number(form.pending_timeout_minutes ?? 0),
+        no_show_grace_minutes: Number(form.no_show_grace_minutes ?? 30),
+        cancel_cutoff_days: Number(form.cancel_cutoff_days ?? 1),
+        bank_name: form.bank_name || null,
+        bank_account_number: form.bank_account_number || null,
+        bank_account_name: form.bank_account_name || null,
+        payment_instructions: form.payment_instructions || null,
       })
       .eq("id", 1);
 
@@ -81,7 +87,7 @@ export default function AdminRestaurantProfilePage() {
       setCoverFile(null);
       setFeedback({
         type: "success",
-        text: "Profil restoran dan pengaturan bisnis berhasil diperbarui!",
+        text: "Profil restoran, nomor rekening, dan aturan bisnis berhasil diperbarui!",
       });
     }
     setSaving(false);
@@ -95,11 +101,10 @@ export default function AdminRestaurantProfilePage() {
     <div className="max-w-4xl space-y-6">
       <div>
         <h1 className="font-serif text-3xl font-bold text-lumiere-cream">
-          Profil Restoran & Aturan Bisnis
+          Profil Restoran & Rekening Pembayaran
         </h1>
         <p className="text-sm text-lumiere-muted mt-1">
-          Kelola identitas publik restoran serta parameter minimal order,
-          persentase DP, pajak, dan batas waktu pending.
+          Kelola identitas publik restoran, rekening transfer resmi pelanggan, toleransi keterlambatan, dan batas pembatalan mandiri.
         </p>
       </div>
 
@@ -197,30 +202,62 @@ export default function AdminRestaurantProfilePage() {
           </div>
         </div>
 
-        <div>
-          <label className="block text-xs text-lumiere-muted mb-1">
-            Foto Sampul Hero (Supabase Storage: restaurant-assets)
-          </label>
-          <label className="input-dark flex items-center gap-2 cursor-pointer text-xs">
-            <Upload className="w-4 h-4 text-lumiere-gold" />
-            <span>
-              {coverFile
-                ? coverFile.name
-                : form.cover_photo_path || "Pilih foto sampul baru..."}
-            </span>
-            <input
-              type="file"
-              accept="image/jpeg,image/png,image/webp"
-              onChange={(e) => setCoverFile(e.target.files?.[0] || null)}
-              className="hidden"
-            />
-          </label>
+        {/* Informasi Rekening Pembayaran Resmi */}
+        <div className="pt-4 border-t border-white/10 space-y-4">
+          <div className="flex items-center gap-2">
+            <CreditCard className="w-4 h-4 text-lumiere-gold" />
+            <h3 className="text-xs font-bold uppercase tracking-wider text-lumiere-gold">
+              Informasi Rekening Pembayaran Pelanggan (v0.5)
+            </h3>
+          </div>
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+            <div>
+              <label className="block text-xs text-lumiere-muted mb-1">
+                Nama Bank Tujuan
+              </label>
+              <input
+                type="text"
+                value={form.bank_name || ""}
+                onChange={(e) => setForm({ ...form, bank_name: e.target.value })}
+                placeholder="mis. BCA"
+                className="input-dark"
+              />
+            </div>
+            <div>
+              <label className="block text-xs text-lumiere-muted mb-1">
+                Nomor Rekening
+              </label>
+              <input
+                type="text"
+                value={form.bank_account_number || ""}
+                onChange={(e) =>
+                  setForm({ ...form, bank_account_number: e.target.value })
+                }
+                placeholder="mis. 88301928331"
+                className="input-dark"
+              />
+            </div>
+            <div>
+              <label className="block text-xs text-lumiere-muted mb-1">
+                Nama Pemilik Rekening
+              </label>
+              <input
+                type="text"
+                value={form.bank_account_name || ""}
+                onChange={(e) =>
+                  setForm({ ...form, bank_account_name: e.target.value })
+                }
+                placeholder="mis. Lumiere Bar Resto"
+                className="input-dark"
+              />
+            </div>
+          </div>
         </div>
 
         {/* Business Rules Settings */}
         <div className="pt-4 border-t border-white/10 space-y-4">
           <h3 className="text-xs font-bold uppercase tracking-wider text-lumiere-gold">
-            Konfigurasi Aturan Bisnis
+            Konfigurasi Aturan Bisnis & Toleransi
           </h3>
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
             <div>
@@ -274,17 +311,17 @@ export default function AdminRestaurantProfilePage() {
             </div>
             <div>
               <label className="block text-xs text-lumiere-muted mb-1">
-                Timeout Pending (mnt, 0=mati)
+                Toleransi Telat (No-Show, mnt)
               </label>
               <input
                 type="number"
                 min={0}
                 max={1440}
-                value={form.pending_timeout_minutes ?? 30}
+                value={form.no_show_grace_minutes ?? 30}
                 onChange={(e) =>
                   setForm({
                     ...form,
-                    pending_timeout_minutes: Number(e.target.value),
+                    no_show_grace_minutes: Number(e.target.value),
                   })
                 }
                 className="input-dark"
