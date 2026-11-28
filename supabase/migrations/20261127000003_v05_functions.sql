@@ -149,6 +149,7 @@ BEGIN
 END $$;
 
 REVOKE ALL ON FUNCTION public.generate_invoice_auto(uuid) FROM PUBLIC, anon, authenticated;
+GRANT EXECUTE ON FUNCTION public.generate_invoice_auto(uuid) TO authenticated;
 
 -- ---------------------------------------------------------------------
 -- 4. CREATE RESERVATION: mandiri + multi-meja + invoice otomatis
@@ -472,8 +473,14 @@ BEGIN
   RETURN affected;
 END $$;
 
--- Batas bayar DP dihapus.
-SELECT cron.unschedule('expire-unpaid-dp');
+-- Batas bayar DP dihapus. Job mungkin tidak pernah terdaftar di project
+-- production, jadi cek dulu sebelum unschedule.
+DO $$
+BEGIN
+  IF EXISTS (SELECT 1 FROM cron.job WHERE jobname = 'expire-unpaid-dp') THEN
+    PERFORM cron.unschedule('expire-unpaid-dp');
+  END IF;
+END $$;
 
 -- ---------------------------------------------------------------------
 -- 9. EFEK UANG: refund kelebihan pada no-show pembayaran penuh
