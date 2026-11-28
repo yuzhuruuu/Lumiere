@@ -1,4 +1,4 @@
--- =====================================================================
+﻿-- =====================================================================
 -- SEED DATA — LUMIÈRE BAR & RESTO
 -- Dataset demo untuk Supabase / PostgreSQL
 --
@@ -309,12 +309,17 @@ ON CONFLICT (id) DO UPDATE SET
     is_active = EXCLUDED.is_active;
 
 -- ---------------------------------------------------------------------
--- 7. RESERVATIONS (28 reservasi)
+-- ---------------------------------------------------------------------
+-- 7. RESERVASI MANDIRI v0.5 (28 fixture)
 -- Distribusi akhir:
--- 4 menunggu_validasi, 2 ditolak, 4 dibatalkan, 2 tidak_hadir,
--- 4 dikonfirmasi, 5 check_in, 7 selesai.
--- Semua reservasi awal dibuat menunggu_validasi agar log status terbentuk
--- dan transisi status melewati trigger yang ditentukan di migration.
+--   #1–4   menunggu_pembayaran (draft, meja belum dikunci)
+--   #5–6   menunggu_verifikasi (bukti diunggah, meja terkunci)
+--   #7–8   dibatalkan dari draft
+--   #9–10  dikonfirmasi (DP terverifikasi)
+--   #11–12 tidak_hadir (DP hangus)
+--   #13–14 check_in (DP terverifikasi)
+--   #15–28 selesai (tagihan lunas)
+-- Semua reservasi awal dibuat menunggu_pembayaran agar log status terbentuk.
 -- ---------------------------------------------------------------------
 CREATE TEMP TABLE _seed_reservations (
     reservation_no integer PRIMARY KEY,
@@ -333,21 +338,19 @@ SELECT
     n,
     ('20000000-0000-4000-8000-' || lpad(n::text,12,'0'))::uuid,
     ('10000000-0000-4000-8000-' || lpad(n::text,12,'0'))::uuid,
-    9200 + (((n - 1) % 20) + 1),
+    CASE WHEN n = 28 THEN 9201 ELSE 9200 + (((n - 1) % 20) + 1) END,
     CASE
         WHEN (((n - 1) % 20) + 1) BETWEEN 1 AND 6 THEN 2
         WHEN (((n - 1) % 20) + 1) BETWEEN 7 AND 13 THEN 4
         WHEN (((n - 1) % 20) + 1) BETWEEN 14 AND 17 THEN 6
         ELSE 8
     END,
-    -- Mulai BESOK: trigger aturan reservasi menolak jam hari ini yang sudah lewat, sehingga
-    -- fixture 'hari ini' gagal jika seed dijalankan setelah pukul 10.00 WIB.
     (now() AT TIME ZONE 'Asia/Jakarta')::date + 1 + ((n - 1) / 20),
     TIME '10:00' + (((n - 1) % 3) * INTERVAL '4 hours')
 FROM generate_series(1,28) AS gs(n);
 
--- Hapus hanya fixture reservasi dengan UUID khusus seed ini agar file aman
--- dijalankan ulang tanpa menghapus data lain milik pengguna.
+-- Hapus hanya fixture dengan UUID khusus seed ini.
+DELETE FROM public.table_closures WHERE reason LIKE 'SEED:%';
 DELETE FROM public.payments
 WHERE invoice_id IN (
     SELECT id FROM public.invoices
@@ -357,10 +360,11 @@ DELETE FROM public.invoices
 WHERE reservation_id IN (SELECT id FROM _seed_reservations);
 DELETE FROM public.orders
 WHERE reservation_id IN (SELECT id FROM _seed_reservations);
+DELETE FROM public.reservation_tables
+WHERE reservation_id IN (SELECT id FROM _seed_reservations);
 DELETE FROM public.reservations
 WHERE id IN (SELECT id FROM _seed_reservations);
 
--- Insert reservasi dalam status awal menunggu validasi.
 INSERT INTO public.reservations (
     id, customer_id, contact_name, contact_phone, contact_email,
     reservation_date, start_time, duration_minutes, guest_count,
@@ -377,90 +381,36 @@ SELECT
     120,
     sr.guest_count,
     sr.table_id,
-    'menunggu_validasi'::public.reservation_status,
-    'Data dummy untuk pengujian sistem Lumiere.'
+    'menunggu_pembayaran'::public.reservation_status,
+    'Data dummy reservasi mandiri Lumiere.'
 FROM _seed_reservations sr
 JOIN _seed_users u ON u.id = sr.customer_id;
 
--- Detail pesanan: 3 item per reservasi. Kombinasi selalu melewati minimum
--- pembelian Rp300.000. Trigger mengambil unit_price langsung dari menu.
+-- Detail menu: 3 item per reservasi, melewati minimum Rp300.000.
 INSERT INTO public.reservation_items (reservation_id, menu_item_id, quantity, unit_price)
-SELECT id, 9101 + ((reservation_no - 1) % 8), 2, 0
-FROM _seed_reservations
+SELECT id, 9101 + ((reservation_no - 1) % 8), 2, 0 FROM _seed_reservations
 UNION ALL
-SELECT id, 9129 + ((reservation_no - 1) % 4), 1, 0
-FROM _seed_reservations
+SELECT id, 9129 + ((reservation_no - 1) % 4), 1, 0 FROM _seed_reservations
 UNION ALL
-SELECT id, 9117 + ((reservation_no - 1) % 12), 1, 0
-FROM _seed_reservations;
+SELECT id, 9117 + ((reservation_no - 1) % 12), 1, 0 FROM _seed_reservations;
 
--- ---------------------------------------------------------------------
--- 8. ATRIBUT PETUGAS UNTUK validated_by / issued_by / recorded_by
--- SQL Editor menjalankan query dengan koneksi tepercaya. Set claim staf
--- agar log status menyimpan petugas yang melakukan transisi status.
--- ---------------------------------------------------------------------
-SELECT set_config(
-    'request.jwt.claim.sub',
-    '10000000-0000-4000-8000-000000000901',
-    true
-);
+-- Setiap reservasi punya satu baris meja; jadwal & lock_status diisi trigger.
+INSERT INTO public.reservation_tables (reservation_id, table_id)
+SELECT sr.id, sr.table_id
+FROM _seed_reservations sr;
 
--- Ditolak: 2 data dengan alasan penolakan.
-UPDATE public.reservations
-SET status = 'ditolak',
-    validated_by = '10000000-0000-4000-8000-000000000901'::uuid,
-    validated_at = now(),
-    rejection_reason = CASE
-        WHEN id = '20000000-0000-4000-8000-000000000005'::uuid
-            THEN 'Meja dengan kapasitas sesuai tidak tersedia pada jadwal tersebut.'
-        ELSE 'Reservasi tidak dapat dipenuhi karena kebutuhan operasional restoran.'
-    END
-WHERE id IN (
-    '20000000-0000-4000-8000-000000000005'::uuid,
-    '20000000-0000-4000-8000-000000000006'::uuid
-);
-
--- Dibatalkan sebelum validasi: 2 data.
-UPDATE public.reservations
-SET status = 'dibatalkan',
-    notes = 'Dibatalkan sebelum mendapat konfirmasi staf.'
-WHERE id IN (
-    '20000000-0000-4000-8000-000000000007'::uuid,
-    '20000000-0000-4000-8000-000000000008'::uuid
-);
-
--- Validasi awal bagi reservasi nomor 9–28.
-UPDATE public.reservations
-SET status = 'dikonfirmasi',
-    validated_by = '10000000-0000-4000-8000-000000000901'::uuid,
-    validated_at = now()
-WHERE id IN (SELECT id FROM _seed_reservations WHERE reservation_no BETWEEN 9 AND 28);
-
--- ---------------------------------------------------------------------
--- 9. ORDERS + INVOICES (20 data masing-masing)
--- Invoice dihitung dari subtotal detail reservasi, pajak 10%, DP 50%.
--- Fixture dibuat langsung lewat koneksi SQL tepercaya. Aplikasi runtime
--- tetap menggunakan RPC generate_invoice() sesuai rancangan.
--- ---------------------------------------------------------------------
-INSERT INTO public.orders (reservation_id, status, handled_by, notes)
-SELECT
-    sr.id,
-    CASE
-        WHEN sr.reservation_no BETWEEN 9 AND 12 THEN 'dibatalkan'::public.order_status
-        WHEN sr.reservation_no BETWEEN 13 AND 16 THEN 'menunggu'::public.order_status
-        WHEN sr.reservation_no BETWEEN 17 AND 18 THEN 'disiapkan'::public.order_status
-        WHEN sr.reservation_no BETWEEN 19 AND 21 THEN 'disajikan'::public.order_status
-        ELSE 'selesai'::public.order_status
-    END,
-    CASE WHEN sr.reservation_no % 2 = 0
-         THEN '10000000-0000-4000-8000-000000000902'::uuid
-         ELSE '10000000-0000-4000-8000-000000000901'::uuid END,
-    'Status pesanan dummy untuk pengujian.'
+-- Satu reservasi memakai dua meja (#28): 2 + 2 = 4 kursi untuk 4 tamu.
+INSERT INTO public.reservation_tables (reservation_id, table_id)
+SELECT sr.id, 9206
 FROM _seed_reservations sr
-WHERE sr.reservation_no BETWEEN 9 AND 28;
+WHERE sr.reservation_no = 28;
 
+-- ---------------------------------------------------------------------
+-- 8. INVOICE OTOMATIS (dibuat sistem saat reservasi dibuat)
+-- ---------------------------------------------------------------------
 INSERT INTO public.invoices (
-    reservation_id, subtotal, tax_amount, total_amount, dp_amount, issued_by
+    reservation_id, subtotal, tax_amount, total_amount, dp_amount,
+    issued_by, dp_due_at
 )
 SELECT
     r.id,
@@ -468,294 +418,231 @@ SELECT
     round(totals.subtotal * 10 / 100, 2),
     totals.subtotal + round(totals.subtotal * 10 / 100, 2),
     round((totals.subtotal + round(totals.subtotal * 10 / 100, 2)) * 50 / 100, 2),
-    '10000000-0000-4000-8000-000000000999'::uuid
+    '10000000-0000-4000-8000-000000000999'::uuid,
+    NULL
 FROM public.reservations r
 JOIN _seed_reservations sr ON sr.id = r.id
 JOIN LATERAL (
     SELECT COALESCE(SUM(ri.subtotal),0)::numeric(12,2) AS subtotal
-    FROM public.reservation_items ri
-    WHERE ri.reservation_id = r.id
-) totals ON true
-WHERE sr.reservation_no BETWEEN 9 AND 28;
-
--- Empat invoice untuk reservasi yang berakhir dibatalkan/tidak hadir.
-UPDATE public.invoices
-SET payment_status = 'dibatalkan'
-WHERE reservation_id IN (
-    SELECT id FROM _seed_reservations WHERE reservation_no BETWEEN 9 AND 12
-);
+    FROM public.reservation_items ri WHERE ri.reservation_id = r.id
+) totals ON true;
 
 -- ---------------------------------------------------------------------
--- 10. TRANSISI AKHIR RESERVASI
+-- 9. TRANSISI STATUS (berurutan agar log status terbentuk)
 -- ---------------------------------------------------------------------
-UPDATE public.reservations
-SET status = 'dibatalkan',
-    notes = 'Reservasi dibatalkan setelah sebelumnya dikonfirmasi.'
-WHERE id IN (
-    '20000000-0000-4000-8000-000000000009'::uuid,
-    '20000000-0000-4000-8000-000000000010'::uuid
+SELECT set_config(
+    'request.jwt.claim.sub',
+    '10000000-0000-4000-8000-000000000901',
+    true
 );
 
+-- Bukti diunggah → meja terkunci (#5–6 dan #9–28).
 UPDATE public.reservations
-SET status = 'tidak_hadir',
-    notes = 'Pelanggan tidak hadir pada jadwal reservasi.'
-WHERE id IN (
-    '20000000-0000-4000-8000-000000000011'::uuid,
-    '20000000-0000-4000-8000-000000000012'::uuid
-);
+   SET status = 'menunggu_verifikasi'
+ WHERE id IN (SELECT id FROM _seed_reservations
+              WHERE reservation_no BETWEEN 5 AND 6
+                 OR reservation_no BETWEEN 9 AND 28);
 
+-- Draft dibatalkan sebelum pembayaran (#7–8).
 UPDATE public.reservations
-SET status = 'check_in',
-    checked_in_at = now() - interval '30 minutes'
-WHERE id IN (
-    SELECT id FROM _seed_reservations WHERE reservation_no BETWEEN 17 AND 28
-);
+   SET status = 'dibatalkan',
+       notes = 'Dibatalkan pelanggan sebelum pembayaran.'
+ WHERE id IN (SELECT id FROM _seed_reservations
+              WHERE reservation_no BETWEEN 7 AND 8);
 
+-- DP diverifikasi staf (#9–28).
 UPDATE public.reservations
-SET status = 'selesai'
-WHERE id IN (
-    SELECT id FROM _seed_reservations WHERE reservation_no BETWEEN 22 AND 28
-);
+   SET status = 'dikonfirmasi',
+       validated_by = '10000000-0000-4000-8000-000000000901'::uuid,
+       validated_at = now()
+ WHERE id IN (SELECT id FROM _seed_reservations WHERE reservation_no BETWEEN 9 AND 28);
+
+-- Tidak hadir setelah DP (#11–12).
+UPDATE public.reservations
+   SET status = 'tidak_hadir',
+       notes = 'Pelanggan tidak hadir; DP hangus.'
+ WHERE id IN (SELECT id FROM _seed_reservations WHERE reservation_no BETWEEN 11 AND 12);
+
+-- Check-in (#13–28).
+UPDATE public.reservations
+   SET status = 'check_in',
+       checked_in_at = now() - interval '30 minutes'
+ WHERE id IN (SELECT id FROM _seed_reservations WHERE reservation_no BETWEEN 13 AND 28);
+
+-- Selesai (#15–28).
+UPDATE public.reservations
+   SET status = 'selesai'
+ WHERE id IN (SELECT id FROM _seed_reservations WHERE reservation_no BETWEEN 15 AND 28);
 
 -- ---------------------------------------------------------------------
--- 11. PAYMENTS (22 catatan pembayaran)
--- - #13: DP parsial berhasil, tetapi belum mencapai nilai DP
--- - #14: pembayaran menunggu
--- - #15: pembayaran gagal
--- - #17–21: DP berhasil
--- - #22–28: DP + pelunasan (lunas)
--- - #16: tidak memiliki pembayaran (invoice belum dibayar)
+-- 10. PESANAN DAPUR
+-- Dibuat otomatis oleh trigger saat status menjadi check-in (#13–28).
 -- ---------------------------------------------------------------------
+UPDATE public.orders
+   SET status = CASE
+         WHEN (reservation_id IN (SELECT id FROM _seed_reservations WHERE reservation_no BETWEEN 15 AND 18))
+           THEN 'disiapkan'::public.order_status
+         WHEN (reservation_id IN (SELECT id FROM _seed_reservations WHERE reservation_no BETWEEN 19 AND 21))
+           THEN 'disajikan'::public.order_status
+         ELSE 'selesai'::public.order_status
+       END,
+       handled_by = '10000000-0000-4000-8000-000000000901'::uuid,
+       notes = 'Status pesanan dummy untuk pengujian.'
+ WHERE reservation_id IN (SELECT id FROM _seed_reservations WHERE reservation_no BETWEEN 13 AND 28);
 
--- Pembayaran DP parsial yang berhasil, tetapi belum mencapai nilai DP.
-INSERT INTO public.payments (
-    invoice_id, type, method, amount, status, reference_no,
-    idempotency_key, paid_at, recorded_by
-)
-SELECT
-    i.id,
-    'dp'::text,
-    'transfer'::public.payment_method,
-    round(i.dp_amount * 0.25, 2),
-    'berhasil'::public.payment_record_status,
-    'DEMO-PARTIAL-' || i.invoice_number,
-    'seed-lumiere-partial-' || i.invoice_number,
-    now() - interval '2 hours',
-    '10000000-0000-4000-8000-000000000901'::uuid
-FROM public.invoices i
-JOIN _seed_reservations sr ON sr.id = i.reservation_id
-WHERE sr.reservation_no = 13;
-
--- Pembayaran menunggu verifikasi.
-INSERT INTO public.payments (
-    invoice_id, type, method, amount, status, reference_no,
-    idempotency_key, paid_at, recorded_by
-)
-SELECT
-    i.id,
-    'dp'::text,
-    'qris'::public.payment_method,
-    i.dp_amount,
-    'menunggu'::public.payment_record_status,
-    'DEMO-PENDING-' || i.invoice_number,
-    'seed-lumiere-pending-' || i.invoice_number,
-    NULL,
-    NULL
-FROM public.invoices i
-JOIN _seed_reservations sr ON sr.id = i.reservation_id
-WHERE sr.reservation_no = 14;
-
--- Pembayaran gagal.
-INSERT INTO public.payments (
-    invoice_id, type, method, amount, status, reference_no,
-    idempotency_key, paid_at, recorded_by
-)
-SELECT
-    i.id,
-    'dp'::text,
-    'transfer'::public.payment_method,
-    i.dp_amount,
-    'gagal'::public.payment_record_status,
-    'DEMO-FAILED-' || i.invoice_number,
-    'seed-lumiere-failed-' || i.invoice_number,
-    NULL,
-    NULL
-FROM public.invoices i
-JOIN _seed_reservations sr ON sr.id = i.reservation_id
-WHERE sr.reservation_no = 15;
-
--- DP terverifikasi untuk nomor reservasi 17–18 dan 22–28.
-INSERT INTO public.payments (
-    invoice_id, type, method, amount, status, reference_no,
-    idempotency_key, paid_at, recorded_by
-)
-SELECT
-    i.id,
-    'dp'::text,
-    CASE (sr.reservation_no % 4)
-        WHEN 0 THEN 'tunai'::public.payment_method
-        WHEN 1 THEN 'transfer'::public.payment_method
-        WHEN 2 THEN 'qris'::public.payment_method
-        ELSE 'kartu_debit'::public.payment_method
-    END,
-    i.dp_amount,
-    'berhasil'::public.payment_record_status,
-    'DEMO-DP-' || i.invoice_number,
-    'seed-lumiere-dp-' || i.invoice_number,
-    now() - interval '3 hours',
-    CASE WHEN sr.reservation_no % 2 = 0
-         THEN '10000000-0000-4000-8000-000000000902'::uuid
-         ELSE '10000000-0000-4000-8000-000000000901'::uuid END
-FROM public.invoices i
-JOIN _seed_reservations sr ON sr.id = i.reservation_id
-WHERE sr.reservation_no BETWEEN 17 AND 18 OR sr.reservation_no BETWEEN 22 AND 28;
-
--- Pembayaran penuh (100%) untuk tiga fixture: reservasi 19–21.
-INSERT INTO public.payments (
-    invoice_id, type, method, amount, status, reference_no,
-    idempotency_key, paid_at, recorded_by
-)
-SELECT
-    i.id,
-    'penuh'::text,
-    CASE (sr.reservation_no % 4)
-        WHEN 0 THEN 'tunai'::public.payment_method
-        WHEN 1 THEN 'transfer'::public.payment_method
-        WHEN 2 THEN 'qris'::public.payment_method
-        ELSE 'kartu_debit'::public.payment_method
-    END,
-    i.total_amount,
-    'berhasil'::public.payment_record_status,
-    'DEMO-FULL-' || i.invoice_number,
-    'seed-lumiere-full-' || i.invoice_number,
-    now() - interval '2 hours',
-    '10000000-0000-4000-8000-000000000901'::uuid
-FROM public.invoices i
-JOIN _seed_reservations sr ON sr.id = i.reservation_id
-WHERE sr.reservation_no BETWEEN 19 AND 21;
-
-
--- Pelunasan hanya untuk reservasi selesai (nomor 22–28).
-INSERT INTO public.payments (
-    invoice_id, type, method, amount, status, reference_no,
-    idempotency_key, paid_at, recorded_by
-)
-SELECT
-    i.id,
-    'pelunasan'::text,
-    CASE (sr.reservation_no % 4)
-        WHEN 0 THEN 'tunai'::public.payment_method
-        WHEN 1 THEN 'transfer'::public.payment_method
-        WHEN 2 THEN 'qris'::public.payment_method
-        ELSE 'kartu_debit'::public.payment_method
-    END,
-    i.total_amount - i.dp_amount,
-    'berhasil'::public.payment_record_status,
-    'DEMO-SETTLEMENT-' || i.invoice_number,
-    'seed-lumiere-settlement-' || i.invoice_number,
-    now() - interval '30 minutes',
-    CASE WHEN sr.reservation_no % 2 = 0
-         THEN '10000000-0000-4000-8000-000000000902'::uuid
-         ELSE '10000000-0000-4000-8000-000000000901'::uuid END
-FROM public.invoices i
-JOIN _seed_reservations sr ON sr.id = i.reservation_id
-WHERE sr.reservation_no BETWEEN 22 AND 28;
-
--- Isi metadata pembayaran: pelanggan pengaju, pilihan, dan verifikasi.
--- Fixture berhasil diasumsikan sudah diverifikasi; menunggu/gagal tidak dianggap dibayar.
-UPDATE public.payments p
-SET payment_choice = CASE
-        WHEN p.type = 'penuh' THEN 'penuh'
-        WHEN p.type = 'pelunasan' THEN 'pelunasan'
-        ELSE 'dp_50'
-    END,
-    selected_by = r.customer_id,
-    verified_at = CASE WHEN p.status = 'berhasil' THEN p.paid_at ELSE NULL END,
-    paid_at = CASE WHEN p.status = 'berhasil' THEN COALESCE(p.paid_at, now()) ELSE NULL END,
-    recorded_by = CASE WHEN p.status = 'berhasil' THEN p.recorded_by ELSE NULL END
-FROM public.invoices i
-JOIN public.reservations r ON r.id = i.reservation_id
-WHERE p.invoice_id = i.id
-  AND i.reservation_id IN (SELECT id FROM _seed_reservations);
-
--- Satu menu dibuat tidak tersedia sebagai contoh pengujian katalog.
--- Item tersebut tetap dapat muncul pada riwayat reservasi lama karena
--- reservation_items menyimpan snapshot harga saat transaksi dibuat.
-UPDATE public.menu_items
-SET is_available = false
-WHERE id = 9132;
-
--- Contoh kebijakan DP: #10 dibatalkan pelanggan setelah DP (refund menunggu proses staf),
--- #11 tidak hadir setelah DP (DP hangus). Invoice keduanya dibuka lagi dari status dibatalkan.
-UPDATE public.invoices
-SET payment_status = 'belum_dibayar'
-WHERE reservation_id IN (SELECT id FROM _seed_reservations WHERE reservation_no IN (10, 11));
-
+-- ---------------------------------------------------------------------
+-- 11. PEMBAYARAN
+-- #5–6  : menunggu verifikasi (+ satu bukti ditolak di #5)
+-- #9–14 : DP terverifikasi
+-- #19–21: pembayaran penuh 100%
+-- #15–18, #22–28: DP + pelunasan
+-- ---------------------------------------------------------------------
+-- Pengajuan menunggu verifikasi.
 INSERT INTO public.payments (
     invoice_id, type, payment_choice, method, amount, status, reference_no,
-    idempotency_key, selected_by, submitted_at, paid_at, verified_at, verified_by, recorded_by
+    idempotency_key, selected_by, submitted_at, proof_path,
+    paid_at, verified_at, recorded_by, verified_by
 )
 SELECT
-    i.id, 'dp', 'dp_50', 'transfer'::public.payment_method, i.dp_amount,
-    'berhasil'::public.payment_record_status,
-    'DEMO-DP-KEBIJAKAN-' || i.invoice_number,
-    'seed-lumiere-dp-kebijakan-' || i.invoice_number,
-    r.customer_id,
-    now() - interval '1 day', now() - interval '1 day', now() - interval '1 day',
+    i.id, 'dp', 'dp_50', 'transfer', i.dp_amount, 'menunggu',
+    'SEED-PENDING-' || i.invoice_number,
+    'seed-v05-pending-' || i.invoice_number,
+    r.customer_id, now(), NULL,
+    NULL, NULL, NULL, NULL
+FROM public.invoices i
+JOIN public.reservations r ON r.id = i.reservation_id
+JOIN _seed_reservations sr ON sr.id = r.id
+WHERE sr.reservation_no BETWEEN 5 AND 6;
+
+-- Satu bukti ditolak dengan alasan (tidak dihitung ke invoice).
+INSERT INTO public.payments (
+    invoice_id, type, payment_choice, method, amount, status, reference_no,
+    idempotency_key, selected_by, submitted_at, proof_path,
+    paid_at, verified_at, recorded_by, verified_by, verification_note
+)
+SELECT
+    i.id, 'dp', 'dp_50', 'qris', i.dp_amount, 'gagal',
+    'SEED-GAGAL-' || i.invoice_number,
+    'seed-v05-gagal-' || i.invoice_number,
+    r.customer_id, now() - interval '40 minutes', NULL,
+    NULL, now(), '10000000-0000-4000-8000-000000000901'::uuid,
+    '10000000-0000-4000-8000-000000000901'::uuid,
+    'Bukti transfer tidak terbaca. Silakan unggah ulang.'
+FROM public.invoices i
+JOIN public.reservations r ON r.id = i.reservation_id
+JOIN _seed_reservations sr ON sr.id = r.id
+WHERE sr.reservation_no = 5;
+
+-- DP terverifikasi (#9–18 dan #22–28).
+INSERT INTO public.payments (
+    invoice_id, type, payment_choice, method, amount, status, reference_no,
+    idempotency_key, selected_by, submitted_at, proof_path,
+    paid_at, verified_at, recorded_by, verified_by
+)
+SELECT
+    i.id, 'dp', 'dp_50',
+    CASE (sr.reservation_no % 4)
+        WHEN 0 THEN 'tunai'::public.payment_method
+        WHEN 1 THEN 'transfer'::public.payment_method
+        WHEN 2 THEN 'qris'::public.payment_method
+        ELSE 'kartu_debit'::public.payment_method
+    END,
+    i.dp_amount, 'berhasil',
+    'SEED-DP-' || i.invoice_number,
+    'seed-v05-dp-' || i.invoice_number,
+    r.customer_id, now() - interval '2 hours', NULL,
+    now() - interval '2 hours', now() - interval '2 hours',
     '10000000-0000-4000-8000-000000000901'::uuid,
     '10000000-0000-4000-8000-000000000901'::uuid
 FROM public.invoices i
 JOIN public.reservations r ON r.id = i.reservation_id
-JOIN _seed_reservations sr ON sr.id = i.reservation_id
-WHERE sr.reservation_no IN (10, 11);
+JOIN _seed_reservations sr ON sr.id = r.id
+WHERE sr.reservation_no BETWEEN 9 AND 18
+   OR sr.reservation_no BETWEEN 22 AND 28;
 
--- Tandai DP hangus (tidak hadir) dan refund menunggu (dibatalkan) dari fixture pembayaran.
+-- Pembayaran penuh 100% (#19–21).
+INSERT INTO public.payments (
+    invoice_id, type, payment_choice, method, amount, status, reference_no,
+    idempotency_key, selected_by, submitted_at, proof_path,
+    paid_at, verified_at, recorded_by, verified_by
+)
+SELECT
+    i.id, 'penuh', 'penuh',
+    CASE (sr.reservation_no % 3)
+        WHEN 0 THEN 'transfer'::public.payment_method
+        WHEN 1 THEN 'qris'::public.payment_method
+        ELSE 'tunai'::public.payment_method
+    END,
+    i.total_amount, 'berhasil',
+    'SEED-FULL-' || i.invoice_number,
+    'seed-v05-full-' || i.invoice_number,
+    r.customer_id, now() - interval '3 hours', NULL,
+    now() - interval '3 hours', now() - interval '3 hours',
+    '10000000-0000-4000-8000-000000000902'::uuid,
+    '10000000-0000-4000-8000-000000000902'::uuid
+FROM public.invoices i
+JOIN public.reservations r ON r.id = i.reservation_id
+JOIN _seed_reservations sr ON sr.id = r.id
+WHERE sr.reservation_no BETWEEN 19 AND 21;
+
+-- Pelunasan (#15–18 dan #22–28).
+INSERT INTO public.payments (
+    invoice_id, type, payment_choice, method, amount, status, reference_no,
+    idempotency_key, selected_by, submitted_at, proof_path,
+    paid_at, verified_at, recorded_by, verified_by
+)
+SELECT
+    i.id, 'pelunasan', 'pelunasan',
+    CASE (sr.reservation_no % 4)
+        WHEN 0 THEN 'tunai'::public.payment_method
+        WHEN 1 THEN 'transfer'::public.payment_method
+        WHEN 2 THEN 'qris'::public.payment_method
+        ELSE 'kartu_debit'::public.payment_method
+    END,
+    i.total_amount - i.dp_amount, 'berhasil',
+    'SEED-LUNAS-' || i.invoice_number,
+    'seed-v05-lunas-' || i.invoice_number,
+    r.customer_id, now() - interval '1 hour', NULL,
+    now() - interval '1 hour', now() - interval '1 hour',
+    '10000000-0000-4000-8000-000000000901'::uuid,
+    '10000000-0000-4000-8000-000000000901'::uuid
+FROM public.invoices i
+JOIN public.reservations r ON r.id = i.reservation_id
+JOIN _seed_reservations sr ON sr.id = r.id
+WHERE sr.reservation_no BETWEEN 15 AND 18
+   OR sr.reservation_no BETWEEN 22 AND 28;
+
+-- ---------------------------------------------------------------------
+-- 12. FITUR v0.5 TAMBAHAN: penutupan meja & log edit staf
+-- ---------------------------------------------------------------------
+INSERT INTO public.table_closures (table_id, start_at, end_at, reason, created_by)
+VALUES (
+    9211,
+    (((now() AT TIME ZONE 'Asia/Jakarta')::date + 2) + TIME '12:00:00') AT TIME ZONE 'Asia/Jakarta',
+    (((now() AT TIME ZONE 'Asia/Jakarta')::date + 2) + TIME '14:00:00') AT TIME ZONE 'Asia/Jakarta',
+    'SEED: meja ditutup untuk perbaikan.',
+    '10000000-0000-4000-8000-000000000999'::uuid
+);
+
+INSERT INTO public.reservation_edit_logs (reservation_id, changed_by, reason, changes)
+SELECT
+    id,
+    '10000000-0000-4000-8000-000000000901'::uuid,
+    'SEED: jadwal diubah atas permintaan pelanggan.',
+    jsonb_build_object(
+        'before', jsonb_build_object('start_time', '18:00'),
+        'after', jsonb_build_object('start_time', sr.start_time)
+    )
+FROM _seed_reservations sr
+WHERE sr.reservation_no = 9;
+
+-- Tandai DP hangus / refund dari fixture yang sudah ada.
 SELECT public.backfill_money_flags();
 
--- Identitas transaksi dikosongkan kembali; konteks ini hanya untuk seed.
-SELECT set_config('request.jwt.claim.sub', '', true);
-
-COMMIT;
-
---
--- Cek pilihan/metode/status pembayaran:
--- SELECT payment_choice, method, status, count(*)
--- FROM public.payments GROUP BY payment_choice, method, status
--- ORDER BY payment_choice, method, status;
---
--- Cek data konfigurasi pembayaran (pastikan dummy diganti sebelum demo):
--- SELECT bank_name, bank_account_number, bank_account_name,
---        available_payment_methods, qris_path
--- FROM public.restaurant_profile WHERE id = 1;
---
--- Cek pembayaran berhasil per invoice dan sisa:
--- SELECT i.invoice_number, i.total_amount,
---        COALESCE(SUM(p.amount) FILTER (WHERE p.status = 'berhasil'),0) AS paid,
---        i.total_amount - COALESCE(SUM(p.amount) FILTER (WHERE p.status = 'berhasil'),0) AS remaining,
---        i.payment_status
--- FROM public.invoices i LEFT JOIN public.payments p ON p.invoice_id=i.id
--- GROUP BY i.id ORDER BY i.invoice_number;
-
 -- ---------------------------------------------------------------------
--- PEMERIKSAAN HASIL SEED (jalankan terpisah setelah seed berhasil)
---
--- SELECT 'profiles' AS tabel, count(*) FROM public.profiles
--- UNION ALL SELECT 'menu_categories', count(*) FROM public.menu_categories
--- UNION ALL SELECT 'menu_items', count(*) FROM public.menu_items
--- UNION ALL SELECT 'dining_tables', count(*) FROM public.dining_tables
--- UNION ALL SELECT 'reservations', count(*) FROM public.reservations
--- UNION ALL SELECT 'reservation_items', count(*) FROM public.reservation_items
--- UNION ALL SELECT 'orders', count(*) FROM public.orders
--- UNION ALL SELECT 'invoices', count(*) FROM public.invoices
--- UNION ALL SELECT 'payments', count(*) FROM public.payments
--- UNION ALL SELECT 'reservation_status_logs', count(*) FROM public.reservation_status_logs;
---
--- Cek variasi status:
+-- 13. PEMERIKSAAN CEPAT
+-- ---------------------------------------------------------------------
 -- SELECT status, count(*) FROM public.reservations GROUP BY status ORDER BY status;
--- SELECT status, count(*) FROM public.orders GROUP BY status ORDER BY status;
 -- SELECT payment_status, count(*) FROM public.invoices GROUP BY payment_status ORDER BY payment_status;
 -- SELECT status, count(*) FROM public.payments GROUP BY status ORDER BY status;
---
--- Untuk mengaktifkan kembali auto-cancel sesuai aturan awal PRD:
--- UPDATE public.restaurant_profile SET pending_timeout_minutes = 30 WHERE id = 1;
--- ---------------------------------------------------------------------
+-- SELECT jobname, schedule FROM cron.job WHERE jobname IN ('expire-unpaid-dp','expire-no-show');
