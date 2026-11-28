@@ -316,7 +316,10 @@ BEGIN
   END IF;
 
   IF v_invoice.payment_status = 'dibatalkan'
-     OR v_reservation.status <> 'menunggu_pembayaran' THEN
+     OR (p_choice = 'pelunasan'
+         AND v_reservation.status NOT IN ('check_in', 'dikonfirmasi'))
+     OR (p_choice <> 'pelunasan'
+         AND v_reservation.status <> 'menunggu_pembayaran') THEN
     RAISE EXCEPTION 'Reservasi/invoice tidak dapat dibayar.';
   END IF;
 
@@ -372,9 +375,11 @@ BEGIN
   )
   RETURNING id INTO v_payment_id;
 
-  UPDATE public.reservations
-     SET status = 'menunggu_verifikasi'
-   WHERE id = v_reservation.id;
+  IF p_choice <> 'pelunasan' THEN
+    UPDATE public.reservations
+       SET status = 'menunggu_verifikasi'
+     WHERE id = v_reservation.id;
+  END IF;
 
   RETURN v_payment_id;
 END $$;

@@ -20,37 +20,37 @@ File ini berisi data dummy yang mengikuti rancangan 12 tabel database dan aturan
 | Menu categories | 8 |
 | Menu items | 32 |
 | Dining tables | 20 |
-| Reservations | 28 |
-| Reservation tables | 29 (termasuk 1 reservasi dua meja) |
-| Reservation items | 84 |
-| Orders | 16 (dibuat saat check-in) |
-| Invoices | 28 (dibuat otomatis saat reservasi) |
-| Payments | 34 |
-| Table closures | 1 |
-| Reservation edit logs | 1 |
+| Reservations | 30 (dibuat lewat RPC yang sama dengan aplikasi) |
+| Reservation tables | 33 (termasuk reservasi multi-meja) |
+| Reservation items | 60 |
+| Orders | 10 (dibuat saat check-in) |
+| Invoices | 30 (dibuat otomatis saat reservasi) |
+| Payments | sesuai alur (DP/penuh/pelunasan, menunggu/gagal) |
+| Table blocks | 2 |
+| Reservation edit logs | 2 |
 | Reservation status logs | Dibuat otomatis oleh trigger |
 
 Tabel `profiles`, `menu_items`, `dining_tables`, `reservations`, `reservation_items`, `orders`, `invoices`, dan `payments` memiliki 20 atau lebih data dummy. Tabel konfigurasi restoran dan jam operasional mengikuti jumlah baris yang diwajibkan oleh desainnya.
 
 ## Variasi status yang dicakup
 
-**Reservasi (28):**
+**Reservasi (30):**
 - menunggu_pembayaran: 4
-- menunggu_verifikasi: 2
-- dibatalkan: 2
-- dikonfirmasi: 2
+- menunggu_verifikasi: 3
+- dibatalkan: 4
+- dikonfirmasi: 7
 - tidak_hadir: 2
-- check_in: 2
-- selesai: 14
+- check_in: 3
+- selesai: 7
 
-**Pesanan (16):**
+**Pesanan (10):**
 - menunggu, disiapkan, disajikan, selesai.
 
-**Invoice (28):**
-- belum_dibayar: 6, dp_dibayar: 6, lunas: 14, dibatalkan: 2.
+**Invoice (30):**
+- belum_dibayar, dp_dibayar, lunas, dibatalkan.
 - Semua `dp_due_at = NULL` (v0.5 tidak mengenal batas bayar DP).
 
-**Pembayaran (34):**
+**Pembayaran:**
 - menunggu, berhasil, gagal.
 - Metode: tunai, transfer, QRIS, dan kartu debit.
 - Jenis: dp, penuh, dan pelunasan.
@@ -77,7 +77,8 @@ Akun dibuat sebagai user Supabase Auth dengan email terkonfirmasi untuk kebutuha
 
 1. Pastikan **semua** migration sudah dijalankan dan tidak ada error (1–4,
    `20261118000001`, `20261119000001`, `20261119000005`, `20261119000006`,
-   `20261121000001`, `20261121000002`, dan keempat `20261127...`).
+   `20261121000001`, `20261121000002`, keempat `20261127...`, dan
+   `20261128000001_pm_v05_compat.sql`).
 2. Buka **Supabase Dashboard → SQL Editor**.
 3. Buat query baru, lalu buka dan salin seluruh isi file `supabase/seed.sql`.
 4. Jalankan query menggunakan koneksi tepercaya/SQL Editor, bukan dari browser atau client aplikasi.
