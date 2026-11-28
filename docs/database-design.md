@@ -17,6 +17,9 @@ File migration, dijalankan berurutan:
 12. `supabase/migrations/20261127000002_v05_tables.sql`: tabel `reservation_tables`, `table_closures`, `reservation_edit_logs`, constraint multi-meja.
 13. `supabase/migrations/20261127000003_v05_functions.sql`: reservasi mandiri, invoice otomatis, kunci meja saat bukti, verifikasi, edit staf, tutup meja.
 14. `supabase/migrations/20261127000004_v05_grant_invoice_auto.sql`: hak eksekusi `generate_invoice_auto` untuk pelanggan.
+15. `supabase/migrations/20261128000001_pm_v05_compat.sql`: compatibility layer untuk rancangan teknis PM — alias `submit_payment`, `change_my_reservation_tables`, `staff_edit_reservation`, `staff_replace_items`, `block_table`, `unblock_table`, `get_table_availability`; kolom `cancellation_reason`; tabel `table_blocks`; nilai refund `sudah_dikembalikan`.
+
+> Rancangan teknis lengkap PM ada di `docs/database-design_v0_5_reservasi_mandiri.md`. File migration `20261124000001`/`20261124000002` yang disebut di dokumen itu tidak ada di repo; compatibility layer di atas menyediakan objek yang sama dengan nama lain di migration `20261127...`.
 
 Data contoh ada di `supabase/seed.sql` (terpisah dari migration, dijalankan terakhir).
 
