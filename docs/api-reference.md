@@ -451,6 +451,24 @@ Berisi:
 
 ---
 
+## Fungsi database sesuai rancangan PM
+
+Migration `20261128000001_pm_v05_compat.sql` menyediakan alias agar rancangan
+teknis PM dan seed PM bisa dipakai bersama implementasi yang sudah ada:
+
+```text
+submit_payment(...)               = submit_payment_request(...)
+change_my_reservation_tables(...) = change_reservation_table(...)
+staff_edit_reservation(...)       = edit_reservation_request(...)
+staff_replace_items(...)          = edit_reservation_request(..., p_items, ...)
+block_table(...) / unblock_table(...)
+get_table_availability(tanggal, jam, durasi)
+```
+
+Juga tersedia `reservations.cancellation_reason`, `table_blocks`,
+`reservation_tables.is_locked`, `reservation_edit_logs.edited_by`, dan nilai
+refund `sudah_dikembalikan`.
+
 ## Kode error yang ditangani
 
 | Kode DB | Arti | Terjemahan API |
