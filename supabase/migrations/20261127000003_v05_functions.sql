@@ -239,7 +239,9 @@ GRANT EXECUTE ON FUNCTION public.create_reservation(
 -- ---------------------------------------------------------------------
 -- 5. RLS: pelanggan hanya bisa membuat draft menunggu_pembayaran
 -- ---------------------------------------------------------------------
-DROP POLICY reservations_insert_own ON public.reservations;
+DROP POLICY IF EXISTS reservations_insert_own ON public.reservations;
+DROP POLICY IF EXISTS reservations_insert_own_v04 ON public.reservations;
+DROP POLICY IF EXISTS reservations_insert_own_v05 ON public.reservations;
 CREATE POLICY reservations_insert_own_v05 ON public.reservations FOR INSERT TO authenticated
   WITH CHECK (
     customer_id = auth.uid()
@@ -247,7 +249,7 @@ CREATE POLICY reservations_insert_own_v05 ON public.reservations FOR INSERT TO a
     AND public.current_user_role() = 'pelanggan'
   );
 
-DROP POLICY reservation_items_insert_own ON public.reservation_items;
+DROP POLICY IF EXISTS reservation_items_insert_own ON public.reservation_items;
 CREATE POLICY reservation_items_insert_own ON public.reservation_items FOR INSERT TO authenticated
   WITH CHECK (
     public.owns_reservation(reservation_id)
