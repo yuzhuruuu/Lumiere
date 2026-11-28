@@ -683,21 +683,13 @@ function ReservationDetailContent() {
                 <span className="text-xs font-serif font-bold uppercase tracking-wider text-lumiere-gold block">
                   Scan QRIS Resmi Lumière
                 </span>
-                {restaurant?.qris_path ? (
-                  <div className="max-w-[200px] mx-auto p-2 rounded-xl bg-white">
-                    <img
-                      src={getStoragePublicUrl(restaurant.qris_path) || ""}
-                      alt="QRIS Code"
-                      className="w-full h-auto"
-                    />
-                  </div>
-                ) : (
-                  <div className="max-w-[220px] mx-auto p-4 rounded-2xl bg-white text-obsidian-950 flex flex-col items-center">
-                    <QrCode className="w-36 h-36" />
-                    <span className="text-[10px] font-bold mt-1">LUMIERE BAR & RESTO</span>
-                    <span className="text-[9px] text-zinc-500">NMID: ID10293847561</span>
-                  </div>
-                )}
+                <div className="max-w-[260px] mx-auto p-2 rounded-2xl bg-white shadow-xl overflow-hidden">
+                  <img
+                    src={restaurant?.qris_path ? (getStoragePublicUrl(restaurant.qris_path) || "/images/qris.jpg") : "/images/qris.jpg"}
+                    alt="QRIS Standar Pembayaran Nasional - Lumière"
+                    className="w-full h-auto rounded-lg object-contain"
+                  />
+                </div>
                 <p className="text-xs text-lumiere-muted">
                   Buka aplikasi mobile banking atau e-wallet Anda, scan kode QR di atas, dan masukkan nominal persis:{" "}
                   <strong className="text-lumiere-gold">

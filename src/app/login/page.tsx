@@ -5,7 +5,6 @@ import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { createClient } from "@/lib/supabase/client";
 import { LogIn, AlertCircle, KeyRound, Sparkles } from "lucide-react";
-import GoogleIcon from "@/components/GoogleIcon";
 import ItalianCrest from "@/components/ItalianCrest";
 
 function LoginForm() {
@@ -18,42 +17,17 @@ function LoginForm() {
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [loading, setLoading] = useState(false);
-  const [loadingGoogle, setLoadingGoogle] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
     if (errorParam) {
       if (errorParam === "account_disabled") {
         setError("Akun Anda sedang dinonaktifkan. Hubungi Concierge Administrator.");
-      } else if (errorParam === "oauth_failed") {
-        setError("Gagal masuk dengan akun Google. Silakan periksa konfigurasi provider atau coba lagi.");
       } else {
         setError(decodeURIComponent(errorParam));
       }
     }
   }, [errorParam]);
-
-  const handleGoogleLogin = async () => {
-    setLoadingGoogle(true);
-    setError(null);
-
-    const callbackUrl = new URL("/auth/callback", window.location.origin);
-    if (redirectTo) {
-      callbackUrl.searchParams.set("next", redirectTo);
-    }
-
-    const { error: oauthError } = await supabase.auth.signInWithOAuth({
-      provider: "google",
-      options: {
-        redirectTo: callbackUrl.toString(),
-      },
-    });
-
-    if (oauthError) {
-      setError(oauthError.message || "Gagal menghubungkan ke Google.");
-      setLoadingGoogle(false);
-    }
-  };
 
   const handleLogin = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -134,25 +108,6 @@ function LoginForm() {
           </div>
         )}
 
-        {/* Google Authentication Button */}
-        <button
-          type="button"
-          onClick={handleGoogleLogin}
-          disabled={loading || loadingGoogle}
-          className="w-full flex items-center justify-center gap-3 py-3.5 px-4 rounded-2xl border border-[#C8A96A]/30 bg-[#051511] hover:bg-[#09251F] text-[#F7F6F1] text-xs font-serif tracking-wide transition shadow-md hover:border-[#C8A96A]/60 active:scale-[0.99] disabled:opacity-50"
-        >
-          <GoogleIcon className="w-4 h-4 shrink-0" />
-          <span>{loadingGoogle ? "Menghubungkan ke Google..." : "Masuk Cepat dengan Google"}</span>
-        </button>
-
-        <div className="relative flex items-center justify-center">
-          <div className="border-t border-[#E6F0E9]/10 w-full" />
-          <span className="bg-[#071F1A] px-3 text-[10px] uppercase font-serif tracking-[0.2em] text-[#A2B8AF] shrink-0">
-            atau gunakan email
-          </span>
-          <div className="border-t border-[#E6F0E9]/10 w-full" />
-        </div>
-
         <form onSubmit={handleLogin} className="space-y-4">
           <div>
             <label className="block text-xs font-serif text-[#C8A96A] mb-1.5">
@@ -184,7 +139,7 @@ function LoginForm() {
 
           <button
             type="submit"
-            disabled={loading || loadingGoogle}
+            disabled={loading}
             className="btn-primary w-full py-4 font-serif text-sm tracking-wide"
           >
             <LogIn className="w-4 h-4 text-[#0F3D34]" />

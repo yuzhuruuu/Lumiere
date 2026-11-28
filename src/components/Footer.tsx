@@ -17,24 +17,18 @@ export default function Footer() {
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-16 grid grid-cols-1 md:grid-cols-3 gap-12 relative z-10">
         <div className="space-y-4">
           <div className="flex items-center gap-3">
-            <div className="w-10 h-10 rounded-2xl bg-gradient-to-br from-[#C8A96A] via-[#B39355] to-[#8C6D32] p-[1.5px] shadow-lg shadow-[#C8A96A]/20">
-              <div className="w-full h-full rounded-[14px] bg-[#071F1A] flex items-center justify-center font-serif text-lg font-bold text-[#C8A96A]">
-                L
-              </div>
-            </div>
-            <div>
-              <div className="flex items-center gap-2">
-                <span className="font-serif text-xl font-bold tracking-wide text-[#F7F6F1]">
-                  Lumière
-                </span>
-                <span className="text-[9px] uppercase tracking-[0.2em] font-serif text-[#C8A96A] font-semibold border border-[#C8A96A]/30 px-1.5 py-0.5 rounded bg-[#C8A96A]/10">
-                  Ristorante
-                </span>
-              </div>
-              <span className="block text-[9px] uppercase tracking-[0.25em] text-[#C8A96A] font-medium font-serif">
-                Fine Dining & Lounge · Est. MMXXVI
-              </span>
-            </div>
+            <Link href="/" className="flex items-center gap-3.5 group">
+              <img
+                src="/images/logo-icon.png"
+                alt="Lumière Emblem"
+                className="w-14 h-14 object-contain filter drop-shadow-[0_2px_12px_rgba(200,169,106,0.35)]"
+              />
+              <img
+                src="/images/logo-text-sub.png"
+                alt="Lumière Bar & Resto"
+                className="h-12 w-auto object-contain filter drop-shadow-[0_2px_10px_rgba(200,169,106,0.35)]"
+              />
+            </Link>
           </div>
           <p className="text-xs sm:text-sm leading-relaxed text-[#A2B8AF] font-light max-w-sm">
             An extraordinary fine dining experience set in deep emerald velvet ambiance.

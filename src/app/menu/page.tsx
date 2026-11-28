@@ -16,12 +16,6 @@ import {
   ArrowRight,
 } from "lucide-react";
 import ItalianCrest from "@/components/ItalianCrest";
-import {
-  CherryTomato,
-  BasilLeaf,
-  PeppercornCluster,
-  StudioLightingOverlay,
-} from "@/components/CulinaryAtmosphere";
 
 export default function MenuPage() {
   const supabase = createClient();
@@ -71,21 +65,6 @@ export default function MenuPage() {
 
   return (
     <div className="min-h-screen bg-[#071F1A] py-12 relative overflow-hidden">
-      {/* Studio Lighting Overlay */}
-      <StudioLightingOverlay />
-
-      {/* Atmospheric Accents */}
-      <div className="absolute top-20 right-8 z-10 pointer-events-none hidden lg:block animate-float-slow">
-        <CherryTomato size={72} rotate={25} />
-      </div>
-      <div className="absolute top-1/3 left-6 z-10 pointer-events-none hidden lg:block animate-float-reverse">
-        <BasilLeaf size={46} rotate={-40} />
-      </div>
-      <div className="absolute bottom-20 left-10 z-10 pointer-events-none hidden lg:block">
-        <CherryTomato size={60} rotate={-15} />
-        <PeppercornCluster className="mt-2" />
-      </div>
-
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 space-y-10 relative z-10">
         {/* Editorial Menu Header */}
         <div className="relative rounded-3xl p-8 sm:p-12 bg-gradient-to-br from-[#09251F] via-[#071F1A] to-[#04120F] border border-[#C8A96A]/30 shadow-[0_20px_70px_rgba(0,0,0,0.8)] overflow-hidden">

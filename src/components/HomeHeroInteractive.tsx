@@ -17,17 +17,12 @@ import {
   CheckCircle2,
 } from "lucide-react";
 import ItalianCrest from "@/components/ItalianCrest";
-import {
-  ChiliPod,
-  BasilLeaf,
-  PeppercornCluster,
-} from "@/components/CulinaryAtmosphere";
 
 interface DishHighlight {
-  id: "truffle" | "pasta" | "fiorentina";
+  id: "steak" | "pasta" | "salmon";
   badge: string;
   name: string;
-  italianTitle: string;
+  englishTitle: string;
   price: string;
   description: string;
   provenance: string;
@@ -39,49 +34,49 @@ interface DishHighlight {
 
 const DISH_HIGHLIGHTS: DishHighlight[] = [
   {
-    id: "truffle",
-    badge: "✦ Chef's Signature · Alba White Truffle",
-    name: "Insalata Gourmet con Uovo al Tartufo",
-    italianTitle: "Uovo Morbido al Tartufo Bianco d'Alba",
-    price: "Rp 185.000",
+    id: "steak",
+    badge: "✦ Chef's Signature · Menu Paling Favorit",
+    name: "Wagyu Beef Steak",
+    englishTitle: "Daging Wagyu Pilihan dengan Saus Spesial",
+    price: "Rp 225.000",
     description:
-      "Organic free-range egg gently cooked sous-vide at 63°C, resting on Tuscan chickpea velouté, candied Pachino tomatoes, and shaved Alba white truffle.",
-    provenance: "Tartufo Bianco d'Alba & Tuscan IGP Olive Oil",
+      "Steak daging sapi wagyu lembut dengan marbling tinggi, dipanggang sempurna dengan mentega herba aromatik dan saus gurih khas Lumière.",
+    provenance: "Daging Wagyu MB7+ & Saus Truffle Spesial",
     winePairing: "Barolo DOCG 2018 · Cantina Ceretto",
-    wineNote: "Delicate notes of dried rose, macerated cherry, and rich earthy forest undergrowth.",
+    wineNote: "Aroma mawar kering, ceri hitam ranum, dan sentuhan kayu ek yang hangat.",
     imageUrl:
-      "https://images.unsplash.com/photo-1540420773420-3366772f4999?auto=format&fit=crop&w=900&q=85",
-    category: "Warm Antipasto",
+      "https://images.unsplash.com/photo-1544025162-d76694265947?auto=format&fit=crop&w=900&q=85",
+    category: "Hidangan Utama",
   },
   {
     id: "pasta",
-    badge: "✦ Handmade Fresh · Bronze-Drawn",
-    name: "Tagliolini al Tartufo & Parmigiano 24 Mesi",
-    italianTitle: "Tagliolini Freschi all'Uovo con Burro di Malga",
-    price: "Rp 215.000",
+    badge: "✦ Favorit Tamu · Jamur & Krim Truffle",
+    name: "Truffle Mushroom Pasta",
+    englishTitle: "Pasta Buatan Tangan dengan Ekstrak Truffle",
+    price: "Rp 165.000",
     description:
-      "Fresh egg pasta handmade daily by our master pastaio, tossed with alpine churned butter, capon broth, and 24-month aged Parmigiano Reggiano DOP.",
-    provenance: "Pugliese Durum Semolina & Alpine Churned Butter",
-    winePairing: "Brunello di Montalcino DOCG 2017 · Biondi-Santi",
-    wineNote: "Vibrant acidity, silky tannins, and an intricate bouquet of dark leather and vanilla.",
+      "Pasta buatan tangan yang dimasak al dente, berpadu dengan saus krim jamur liar yang lezat, minyak truffle hitam, dan taburan keju Parmigiano Reggiano 24 bulan.",
+    provenance: "Pasta Buatan Tangan & Irisan Truffle Alba",
+    winePairing: "Brunello di Montalcino DOCG 2017",
+    wineNote: "Keasaman segar, tekstur lembut halus, serta aroma rempah vanila yang elegan.",
     imageUrl:
       "https://images.unsplash.com/photo-1551183053-bf91a1d81141?auto=format&fit=crop&w=900&q=85",
-    category: "Signature Primo",
+    category: "Pasta Spesial",
   },
   {
-    id: "fiorentina",
-    badge: "✦ Wood-Fired Grill · 45-Day Dry Aged",
-    name: "Tagliata di Manzo al Rosmarino e Sale di Cervia",
-    italianTitle: "Bistecca alla Brace con Riduzione al Balsamico",
-    price: "Rp 340.000",
+    id: "salmon",
+    badge: "✦ Favorit Seafood · Kulit Renyah",
+    name: "Grilled Salmon",
+    englishTitle: "Salmon Panggang dengan Emulsi Lemon & Herba",
+    price: "Rp 185.000",
     description:
-      "Prime beef cut dry-aged for 45 days, seared over Tuscan beechwood charcoal with fresh rosemary sprigs, aged Modena balsamico glaze, and sweet Cervia sea salt.",
-    provenance: "Dry-Aged Prime Beef & 12-Year Balsamico di Modena",
-    winePairing: "Amarone della Valpolicella Classico DOCG 2016",
-    wineNote: "Velvety body with layered nuances of dried plum, dark cocoa, and warm spices.",
+      "Fillet salmon Norwegia segar dengan kulit renyah keemasan, disajikan bersama sayuran panggang dan saus mentega lemon segar yang gurih.",
+    provenance: "Salmon Atlantik Norwegia Segar",
+    winePairing: "Gavi di Gavi DOCG 2021 · Villa Sparina",
+    wineNote: "Kesegaran mineral alami dengan aroma bunga putih dan sentuhan sitrus yang memikat.",
     imageUrl:
-      "https://images.unsplash.com/photo-1544025162-d76694265947?auto=format&fit=crop&w=900&q=85",
-    category: "Noble Secondo",
+      "https://images.unsplash.com/photo-1467003909585-2f8a72700288?auto=format&fit=crop&w=900&q=85",
+    category: "Hidangan Laut",
   },
 ];
 
@@ -92,7 +87,7 @@ export default function HomeHeroInteractive({
   minOrderAmount: number;
   dpPercentage: number;
 }) {
-  const [activeHighlightId, setActiveHighlightId] = useState<"truffle" | "pasta" | "fiorentina">("truffle");
+  const [activeHighlightId, setActiveHighlightId] = useState<"steak" | "pasta" | "salmon">("steak");
 
   const currentDish = DISH_HIGHLIGHTS.find((d) => d.id === activeHighlightId) || DISH_HIGHLIGHTS[0];
 
@@ -162,7 +157,7 @@ export default function HomeHeroInteractive({
           {/* Interactive Dish Degustation Tabs */}
           <div className="space-y-2">
             <div className="text-[10px] uppercase font-serif tracking-[0.2em] text-[#C8A96A]">
-              ✦ Chef's Tasting Selection (Select Course to Preview)
+              ✦ Lumière Guest Favorites (Select to Preview)
             </div>
             <div className="grid grid-cols-3 gap-2 p-1.5 rounded-2xl bg-[#051511]/90 border border-[#C8A96A]/25">
               {DISH_HIGHLIGHTS.map((dish) => {
@@ -181,7 +176,7 @@ export default function HomeHeroInteractive({
                       {dish.category}
                     </span>
                     <span className="block truncate font-semibold mt-0.5">
-                      {dish.id === "truffle" ? "Tartufo Bianco" : dish.id === "pasta" ? "Tagliolini Freschi" : "Tagliata Fiorentina"}
+                      {dish.name}
                     </span>
                   </button>
                 );
@@ -273,48 +268,14 @@ export default function HomeHeroInteractive({
             </div>
           </div>
 
-          {/* Central Dish Plate on Volcanic Black Charger Plate */}
+          {/* Central Dish Plate on Luxury Charger Plate */}
           <div className="relative group p-4 sm:p-6">
-            {/* SCATTERED CULINARY ACCENTS */}
-            <div className="absolute -top-3 right-6 z-20 animate-float-slow hidden sm:block">
-              <ChiliPod size={42} rotate={38} />
-            </div>
-            <div className="absolute top-16 -right-8 z-20 animate-float-reverse hidden sm:block">
-              <ChiliPod size={46} rotate={72} />
-            </div>
-            <div className="absolute top-1/2 -right-12 z-20 animate-float-slow hidden sm:block">
-              <ChiliPod size={40} rotate={105} />
-            </div>
-            <div className="absolute bottom-16 -right-7 z-20 animate-float-reverse hidden sm:block">
-              <ChiliPod size={44} rotate={135} />
-            </div>
-            <div className="absolute -top-6 left-12 z-20 animate-float-reverse hidden sm:block">
-              <ChiliPod size={38} rotate={-35} />
-            </div>
-            <div className="absolute bottom-20 -left-8 z-20 animate-float-slow hidden sm:block">
-              <ChiliPod size={42} rotate={-65} />
-            </div>
+            {/* Ambient Warm Golden Rim Glow */}
+            <div className="absolute inset-0 rounded-full bg-[#C8A96A]/10 blur-2xl pointer-events-none" />
 
-            <div className="absolute -top-8 right-28 z-20 animate-float-slow hidden sm:block">
-              <BasilLeaf size={48} rotate={24} />
-            </div>
-            <div className="absolute top-1/3 -left-10 z-20 animate-float-reverse hidden sm:block">
-              <BasilLeaf size={42} rotate={-50} />
-            </div>
-            <div className="absolute bottom-6 -left-6 z-20 animate-float-slow hidden sm:block">
-              <BasilLeaf size={38} rotate={15} />
-            </div>
-
-            <div className="absolute top-8 -right-6 z-10 pointer-events-none hidden sm:block">
-              <PeppercornCluster />
-            </div>
-            <div className="absolute bottom-16 -left-12 z-10 pointer-events-none hidden sm:block">
-              <PeppercornCluster />
-            </div>
-
-            {/* Charger Plate with Textured Volcanic Rim */}
-            <div className="relative w-80 h-80 sm:w-[420px] sm:h-[420px] rounded-full p-4 sm:p-5 bg-gradient-to-br from-[#1A2521] via-[#0E1513] to-[#060B09] border-[6px] border-[#22332D] shadow-[0_30px_90px_-20px_rgba(0,0,0,0.95)] transition-all duration-700 group-hover:border-[#C8A96A]/50 group-hover:scale-[1.02]">
-              <div className="absolute inset-3 sm:inset-4 rounded-full border border-dashed border-[#C8A96A]/25 pointer-events-none animate-spin-slow" />
+            {/* Charger Plate with Textured Bronze Rim */}
+            <div className="relative w-80 h-80 sm:w-[420px] sm:h-[420px] rounded-full p-4 sm:p-5 bg-gradient-to-br from-[#1A2521] via-[#0E1513] to-[#060B09] border-[5px] border-[#C8A96A]/30 shadow-[0_30px_90px_-20px_rgba(0,0,0,0.95)] transition-all duration-700 group-hover:border-[#C8A96A]/60 group-hover:scale-[1.02]">
+              <div className="absolute inset-3 sm:inset-4 rounded-full border border-dashed border-[#C8A96A]/20 pointer-events-none animate-spin-slow" />
 
               <div className="relative w-full h-full rounded-full overflow-hidden shadow-2xl border border-white/10">
                 <Image
@@ -323,10 +284,10 @@ export default function HomeHeroInteractive({
                   alt={currentDish.name}
                   fill
                   priority
-                  className="object-cover group-hover:scale-110 transition-transform duration-700 brightness-[0.95] contrast-[1.05]"
+                  className="object-cover group-hover:scale-105 transition-transform duration-700 brightness-[0.95] contrast-[1.05]"
                   sizes="(max-width: 768px) 320px, 420px"
                 />
-                <div className="absolute inset-0 bg-radial-gradient from-transparent via-transparent to-black/50 pointer-events-none" />
+                <div className="absolute inset-0 bg-radial-gradient from-transparent via-transparent to-black/40 pointer-events-none" />
               </div>
             </div>
           </div>

@@ -185,167 +185,236 @@ export default function RestaurantFloorPlan({
         </div>
       </div>
 
-      {/* VIEW 1: DENAH RESTORAN INTERAKTIF (CINEMA STYLE RESTAURANT MAP) */}
+      {/* VIEW 1: DENAH RESTORAN ARSITEKTURAL REAL-LIFE (UNIFIED CONTINUOUS BLUEPRINT FLOOR PLAN) */}
       {viewMode === "floorplan" ? (
-        <div className="relative rounded-3xl bg-gradient-to-b from-obsidian-950 via-obsidian-900 to-obsidian-950 border border-white/10 p-5 sm:p-8 overflow-x-auto shadow-2xl">
-          {/* Subtle Floor Texture Grid */}
+        <div className="relative rounded-3xl bg-[#03120E] border-4 border-[#C8A96A]/40 p-4 sm:p-8 overflow-x-auto shadow-2xl">
+          {/* Subtle Terrazzo/Wood Flooring Grid */}
           <div
             className="absolute inset-0 opacity-[0.03] pointer-events-none"
             style={{
-              backgroundImage: `radial-gradient(circle, #f5ecd5 1px, transparent 1px)`,
-              backgroundSize: "24px 24px",
+              backgroundImage: `radial-gradient(circle, #C8A96A 1.5px, transparent 1.5px)`,
+              backgroundSize: "28px 28px",
             }}
           />
 
-          <div className="min-w-[680px] max-w-4xl mx-auto space-y-8 relative z-10">
-            {/* 1. ARCHITECTURAL TOP BAR (Front Landmark) */}
-            <div className="relative text-center">
-              <div className="h-10 mx-auto max-w-xl rounded-b-2xl bg-gradient-to-r from-[#09251F] via-[#C8A96A]/20 to-[#09251F] border-x border-b border-[#C8A96A]/40 flex items-center justify-center gap-3 px-6 shadow-xl shadow-[#C8A96A]/10">
-                <Wine className="w-4 h-4 text-[#C8A96A] animate-pulse" />
-                <span className="text-xs font-serif font-bold tracking-[0.25em] text-[#C8A96A] uppercase">
-                  🍸 BAR LOUNGE, ENOTECA & RECEPTION 🍸
-                </span>
-                <Coffee className="w-4 h-4 text-[#C8A96A]" />
+          <div className="min-w-[860px] max-w-5xl mx-auto relative z-10 border-2 border-[#C8A96A]/30 rounded-2xl bg-[#051713]/90 shadow-inner overflow-hidden">
+            {/* ========================================================= */}
+            {/* 1. WALL TOP: DINDING DEPAN DENGAN PINTU MASUK & BAR LOUNGE */}
+            {/* ========================================================= */}
+            <div className="border-b-2 border-[#C8A96A]/30 bg-[#07241E]/95 p-4 grid grid-cols-12 gap-4 items-center">
+              {/* KIRI ATAS: WINE CELLAR / ENOTECA (DALAM SATU DINDING) */}
+              <div className="col-span-3 border-r-2 border-[#C8A96A]/20 pr-4 flex items-center gap-3">
+                <div className="w-9 h-9 rounded-xl bg-[#09251F] border border-[#C8A96A]/40 flex items-center justify-center text-[#C8A96A] shrink-0">
+                  <Wine className="w-5 h-5" />
+                </div>
+                <div>
+                  <span className="text-xs font-serif font-bold text-[#C8A96A] block">Cantina Enoteca</span>
+                  <span className="text-[9.5px] text-[#A2B8AF]">80+ Koleksi Vintage Wine</span>
+                </div>
               </div>
-              <div className="text-[10px] text-lumiere-muted tracking-[0.2em] mt-1 uppercase font-serif">
-                ▲ Main Entrance & Foyer ▲
+
+              {/* TENGAH ATAS: THE GRAND COCKTAIL & APERITIVO BAR */}
+              <div className="col-span-6 flex items-center justify-center gap-4 text-center">
+                <div className="flex items-center gap-2">
+                  <span className="w-2.5 h-2.5 rounded-full bg-[#C8A96A] animate-pulse" />
+                  <span className="text-xs font-serif font-bold tracking-[0.2em] text-[#F7F6F1] uppercase">
+                    🍸 The Grand Cocktail Bar & Lounge 🍸
+                  </span>
+                </div>
+                <span className="text-[10px] text-[#C8A96A] font-serif border border-[#C8A96A]/30 px-2 py-0.5 rounded-full bg-[#041410]">
+                  Grand Piano Stage
+                </span>
+              </div>
+
+              {/* KANAN ATAS: GAMBAR PINTU MASUK UTAMA REAL-LIFE */}
+              <div className="col-span-3 border-l-2 border-[#C8A96A]/20 pl-4 flex items-center justify-end">
+                <div className="flex items-center gap-3">
+                  <div className="text-right">
+                    <span className="text-[9px] font-mono uppercase tracking-wider text-emerald-400 block">
+                      MAIN ENTRANCE
+                    </span>
+                    <span className="text-[10px] text-[#F7F6F1] font-serif font-semibold">
+                      Pintu Masuk Depan
+                    </span>
+                  </div>
+                  <ArchitecturalDoorSwing direction="double" label="" className="scale-90" />
+                </div>
               </div>
             </div>
 
-            {/* 2. ZONE: VIP PRIVATE SUITES */}
-            {(activeAreaFilter === "ALL" || activeAreaFilter === "VIP") &&
-              vipTables.length > 0 && (
-                <div className="p-4 sm:p-5 rounded-3xl bg-[#09251F]/90 border border-[#C8A96A]/30 relative shadow-xl">
-                  <div className="flex items-center justify-between mb-4">
-                    <div className="flex items-center gap-2">
-                      <Sparkles className="w-4 h-4 text-[#C8A96A]" />
-                      <span className="text-xs font-serif font-bold uppercase tracking-wider text-[#C8A96A]">
-                        Salotto Privato VIP
-                      </span>
-                    </div>
-                    <span className="text-[11px] text-[#A2B8AF] font-light font-serif">
-                      Exclusive Banquet Suites
+            {/* ========================================================= */}
+            {/* 2. MAIN FLOOR AREA (RUANG TENGAH NYAMBUNG UTUH)          */}
+            {/* ========================================================= */}
+            <div className="grid grid-cols-12 min-h-[440px]">
+              {/* SISI KIRI: DERETAN JENDELA KACA CITYLIGHT (WINDOW BAY) */}
+              <div className="col-span-4 border-r-2 border-[#C8A96A]/30 p-4 relative flex flex-col justify-between bg-gradient-to-r from-cyan-950/20 to-transparent">
+                {/* Dinding Kaca Full Panjang Menghadap Luar/Citylight */}
+                <div className="absolute top-0 bottom-0 left-0 w-2.5 bg-gradient-to-b from-cyan-400 via-cyan-300 to-cyan-500 shadow-[0_0_15px_rgba(34,211,238,0.4)]" />
+
+                <div className="pl-3 pb-2 border-b border-[#C8A96A]/15">
+                  <div className="flex items-center justify-between">
+                    <span className="text-xs font-serif font-bold text-cyan-200 uppercase tracking-wider">
+                      🪟 Jendela Luar / Citylight
+                    </span>
+                    <span className="text-[9px] font-mono text-cyan-400 bg-cyan-950/60 px-1.5 py-0.5 rounded border border-cyan-500/30">
+                      SKYLINE VIEW
                     </span>
                   </div>
+                  <span className="text-[9.5px] text-[#A2B8AF] block mt-0.5 font-light">
+                    Meja Intim Berdua (T01 - T06) menghadap panorama malam
+                  </span>
+                </div>
 
-                  <div className="flex flex-wrap items-center justify-around gap-6">
-                    {vipTables.map((tbl) => (
+                {/* Meja 2 Pax Deretan Jendela */}
+                <div className="grid grid-cols-2 gap-y-6 gap-x-3 py-4 pl-3">
+                  {indoorCoupleTables.map((tbl) => (
+                    <div key={tbl.id} className="flex flex-col items-center">
                       <TableItem
-                        key={tbl.id}
                         table={tbl}
                         isSelected={currentSelectedIds.includes(tbl.id)}
                         isOccupied={occupiedTableIds.includes(tbl.id)}
                         onSelect={() => handleTableClick(tbl.id)}
                       />
-                    ))}
-                  </div>
-                </div>
-              )}
-
-            {/* 3. ZONE: INDOOR MAIN DINING (SALA PRINCIPALE) */}
-            {(activeAreaFilter === "ALL" || activeAreaFilter === "Indoor") &&
-              indoorTables.length > 0 && (
-                <div className="p-5 sm:p-6 rounded-3xl bg-obsidian-900/90 border border-white/10 space-y-6 shadow-xl">
-                  <div className="flex items-center justify-between border-b border-white/10 pb-3">
-                    <div className="flex items-center gap-2">
-                      <span className="w-2 h-2 rounded-full bg-emerald-400" />
-                      <span className="text-xs font-serif font-bold uppercase tracking-wider text-lumiere-cream">
-                        Sala Principale (Indoor Grand Hall)
-                      </span>
+                      <span className="text-[9px] text-[#C8A96A] font-serif mt-1">Window Seat</span>
                     </div>
-                    <span className="text-[11px] text-lumiere-muted font-serif">
-                      Center Court & Dining Tables
-                    </span>
-                  </div>
-
-                  {/* Row 1: Family Tables (4-6 pax) */}
-                  {indoorFamilyTables.length > 0 && (
-                    <div className="space-y-2">
-                      <span className="text-[10px] uppercase font-serif tracking-widest text-lumiere-muted block">
-                        Family & Group Dining (4 - 6 Pax)
-                      </span>
-                      <div className="flex flex-wrap items-center justify-center gap-8 py-2">
-                        {indoorFamilyTables.map((tbl) => (
-                          <TableItem
-                            key={tbl.id}
-                            table={tbl}
-                            isSelected={currentSelectedIds.includes(tbl.id)}
-                            isOccupied={occupiedTableIds.includes(tbl.id)}
-                            onSelect={() => handleTableClick(tbl.id)}
-                          />
-                        ))}
-                      </div>
-                    </div>
-                  )}
-
-                  {/* Row 2: Intimate & Couple Tables (2 pax) */}
-                  {indoorCoupleTables.length > 0 && (
-                    <div className="space-y-2 pt-2 border-t border-white/5">
-                      <span className="text-[10px] uppercase font-serif tracking-widest text-lumiere-muted block">
-                        Intimate & Couple Tables (2 Pax)
-                      </span>
-                      <div className="flex flex-wrap items-center justify-center gap-6 py-2">
-                        {indoorCoupleTables.map((tbl) => (
-                          <TableItem
-                            key={tbl.id}
-                            table={tbl}
-                            isSelected={currentSelectedIds.includes(tbl.id)}
-                            isOccupied={occupiedTableIds.includes(tbl.id)}
-                            onSelect={() => handleTableClick(tbl.id)}
-                          />
-                        ))}
-                      </div>
-                    </div>
-                  )}
-                </div>
-              )}
-
-            {/* 4. ZONE: OUTDOOR VERANDA & GARDEN */}
-            {(activeAreaFilter === "ALL" || activeAreaFilter === "Outdoor") &&
-              outdoorTables.length > 0 && (
-                <div className="p-4 sm:p-5 rounded-3xl bg-[#041612]/80 border border-emerald-900/40 relative shadow-xl">
-                  <div className="flex items-center justify-between mb-4">
-                    <div className="flex items-center gap-2">
-                      <span className="w-2 h-2 rounded-full bg-emerald-500" />
-                      <span className="text-xs font-serif font-bold uppercase tracking-wider text-emerald-400">
-                        Terrazza & Giardino (Outdoor Veranda)
-                      </span>
-                    </div>
-                    <span className="text-[11px] text-lumiere-muted font-serif">
-                      Open-Air Alfresco Garden
-                    </span>
-                  </div>
-
-                  <div className="flex flex-wrap items-center justify-center gap-6">
-                    {outdoorTables.map((tbl) => (
-                      <TableItem
-                        key={tbl.id}
-                        table={tbl}
-                        isSelected={currentSelectedIds.includes(tbl.id)}
-                        isOccupied={occupiedTableIds.includes(tbl.id)}
-                        onSelect={() => handleTableClick(tbl.id)}
-                      />
-                    ))}
-                  </div>
-                </div>
-              )}
-
-            {/* 5. ZONE: OTHER AREAS IF ANY */}
-            {otherTables.length > 0 && (
-              <div className="p-4 sm:p-5 rounded-3xl bg-obsidian-900/80 border border-white/10">
-                <div className="flex flex-wrap items-center justify-center gap-6">
-                  {otherTables.map((tbl) => (
-                    <TableItem
-                      key={tbl.id}
-                      table={tbl}
-                      isSelected={currentSelectedIds.includes(tbl.id)}
-                      isOccupied={occupiedTableIds.includes(tbl.id)}
-                      onSelect={() => handleTableClick(tbl.id)}
-                    />
                   ))}
                 </div>
+
+                <div className="pl-3 pt-2 border-t border-[#C8A96A]/15 text-center">
+                  <span className="text-[9.5px] text-[#A2B8AF] italic">
+                    ✨ Posisi favorit untuk pasangan & dinner romantis
+                  </span>
+                </div>
               </div>
-            )}
+
+              {/* SISI KANAN: RUANG UTAMA (SALA PRINCIPALE - GROUP DINING) */}
+              <div className="col-span-8 p-5 flex flex-col justify-between">
+                <div>
+                  <div className="flex items-center justify-between pb-3 border-b border-[#C8A96A]/15">
+                    <div>
+                      <span className="text-xs font-serif font-bold text-[#F7F6F1] uppercase tracking-wider block">
+                        Sala Principale (Aula Makan Utama)
+                      </span>
+                      <span className="text-[10px] text-[#A2B8AF] font-light">
+                        Pusat restoran dengan suasana mewah dan pelayanan meja langsung
+                      </span>
+                    </div>
+                    <span className="text-[9.5px] font-serif text-[#C8A96A] border border-[#C8A96A]/30 px-2 py-0.5 rounded-full bg-[#07241E]">
+                      Family Dining (4 Pax)
+                    </span>
+                  </div>
+
+                  {/* Meja Keluarga 4 Pax di Aula Tengah (T07 - T12) */}
+                  <div className="grid grid-cols-3 gap-y-7 gap-x-4 py-6">
+                    {indoorFamilyTables.map((tbl) => (
+                      <div key={tbl.id} className="flex flex-col items-center">
+                        <TableItem
+                          table={tbl}
+                          isSelected={currentSelectedIds.includes(tbl.id)}
+                          isOccupied={occupiedTableIds.includes(tbl.id)}
+                          onSelect={() => handleTableClick(tbl.id)}
+                        />
+                        <span className="text-[9px] text-[#A2B8AF] font-serif mt-1">Center Court</span>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+
+                {/* Koridor & Pintu Dapur Chef Terintegrasi */}
+                <div className="pt-3 border-t-2 border-dashed border-[#C8A96A]/20 flex items-center justify-between">
+                  <span className="text-[10px] text-[#A2B8AF] font-serif flex items-center gap-1.5">
+                    <span className="w-1.5 h-1.5 rounded-full bg-emerald-400" />
+                    Koridor Pelayanan Waiter & Sommelier
+                  </span>
+                  <div className="flex items-center gap-3">
+                    <span className="text-[9.5px] font-mono text-[#C8A96A]">KITCHEN DOOR</span>
+                    <ArchitecturalDoorSwing direction="left" label="" className="scale-75" />
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            {/* ========================================================= */}
+            {/* 3. DINDING PARTISI TENGAH DENGAN GAMBAR PINTU MENUJU VIP   */}
+            {/* ========================================================= */}
+            <div className="border-t-4 border-[#C8A96A]/40 bg-[#07251F]/90 p-3 flex items-center justify-between px-6 relative">
+              <div className="flex items-center gap-3">
+                <div className="w-2.5 h-2.5 rounded-full bg-[#C8A96A]" />
+                <span className="text-xs font-serif font-bold text-[#F7F6F1] uppercase tracking-wider">
+                  Dinding Partisi Kedap Suara Suite VIP
+                </span>
+              </div>
+
+              {/* GAMBAR PINTU TENGAH MENUJU RUANG VIP */}
+              <div className="flex items-center gap-3 bg-[#041410] border-2 border-[#C8A96A]/50 px-4 py-1.5 rounded-xl shadow-md">
+                <span className="text-[10px] font-serif font-bold text-[#C8A96A] uppercase tracking-wider">
+                  Pintu Masuk Ruang VIP
+                </span>
+                <ArchitecturalDoorSwing direction="double" label="" className="scale-75" />
+              </div>
+
+              <span className="text-[10px] text-[#A2B8AF] font-serif hidden sm:inline">
+                Akses Terpisah · Pelayanan Butler Khusus
+              </span>
+            </div>
+
+            {/* ========================================================= */}
+            {/* 4. RUANG VIP (SALOTTO PRIVATO VIP SUITES)                */}
+            {/* ========================================================= */}
+            {(activeAreaFilter === "ALL" || activeAreaFilter === "VIP") &&
+              vipTables.length > 0 && (
+                <div className="p-5 bg-gradient-to-b from-[#06201A] to-[#041612] border-b-2 border-[#C8A96A]/30">
+                  <div className="grid grid-cols-1 md:grid-cols-3 gap-6 items-center">
+                    {vipTables.map((tbl) => (
+                      <div key={tbl.id} className="p-3.5 rounded-2xl bg-[#07241E]/80 border border-[#C8A96A]/30 flex flex-col items-center shadow-md">
+                        <TableItem
+                          table={tbl}
+                          isSelected={currentSelectedIds.includes(tbl.id)}
+                          isOccupied={occupiedTableIds.includes(tbl.id)}
+                          onSelect={() => handleTableClick(tbl.id)}
+                        />
+                        <span className="text-[9.5px] text-[#C8A96A] font-serif font-semibold mt-2">
+                          Private Suite · 10 Guests
+                        </span>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              )}
+
+            {/* ========================================================= */}
+            {/* 5. TERAS TAMAN TERBUKA (TERRAZZA & GIARDINO / ALFRESCO)   */}
+            {/* ========================================================= */}
+            {(activeAreaFilter === "ALL" || activeAreaFilter === "Outdoor") &&
+              outdoorTables.length > 0 && (
+                <div className="p-5 bg-[#03140F] border-t-2 border-emerald-600/30">
+                  <div className="flex items-center justify-between pb-3 mb-4 border-b border-emerald-800/30">
+                    <div className="flex items-center gap-2">
+                      <span className="w-2.5 h-2.5 rounded-full bg-emerald-400" />
+                      <span className="text-xs font-serif font-bold uppercase tracking-wider text-emerald-300">
+                        🌿 Terrazza & Giardino (Teras Luar / Alfresco Garden)
+                      </span>
+                    </div>
+                    <span className="text-[10px] font-serif text-emerald-400 border border-emerald-700/40 px-2.5 py-0.5 rounded-full bg-[#041612]">
+                      Meja Santai Terbuka (4–6 Pax)
+                    </span>
+                  </div>
+
+                  <div className="flex flex-wrap items-center justify-around gap-6 py-2">
+                    {outdoorTables.map((tbl) => (
+                      <div key={tbl.id} className="flex flex-col items-center">
+                        <TableItem
+                          table={tbl}
+                          isSelected={currentSelectedIds.includes(tbl.id)}
+                          isOccupied={occupiedTableIds.includes(tbl.id)}
+                          onSelect={() => handleTableClick(tbl.id)}
+                        />
+                        <span className="text-[9px] text-emerald-400 font-serif mt-1">Outdoor Garden</span>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              )}
           </div>
         </div>
       ) : (
@@ -480,202 +549,269 @@ export default function RestaurantFloorPlan({
 }
 
 // =========================================================================
-// SUB-KOMPONEN: GAMBAR MEJA BESERTA KURSI NYA (ARCHITECTURAL 2D SEAT)
+// ARCHITECTURAL BLUEPRINT 2D SYMBOLS (DOOR SWING, WINDOW, ENTRANCE)
 // =========================================================================
-interface TableItemProps {
-  table: DiningTable;
-  isSelected: boolean;
-  isOccupied: boolean;
-  onSelect: () => void;
+
+// Simbol Pintu Tunggal Standar Arsitektur dengan Kuadran Ayunan 90 Derajat
+function ArchitecturalDoorSwing({
+  direction = "right",
+  label = "Pintu",
+  className = "",
+}: {
+  direction?: "left" | "right" | "double";
+  label?: string;
+  className?: string;
+}) {
+  return (
+    <div className={`inline-flex flex-col items-center select-none ${className}`}>
+      <svg
+        viewBox="0 0 60 40"
+        className="w-14 h-9 overflow-visible filter drop-shadow-[0_2px_4px_rgba(0,0,0,0.5)]"
+        fill="none"
+        xmlns="http://www.w3.org/2000/svg"
+      >
+        {/* Kusen Kiri & Kanan (Door Jambs) */}
+        <rect x="2" y="32" width="4" height="6" fill="#C8A96A" rx="1" />
+        <rect x="54" y="32" width="4" height="6" fill="#C8A96A" rx="1" />
+
+        {direction === "double" ? (
+          <>
+            {/* Daun Pintu Kiri (Buka 90 derajat) */}
+            <line x1="4" y1="34" x2="4" y2="10" stroke="#F7F6F1" strokeWidth="2.5" strokeLinecap="round" />
+            <path d="M4 10 A24 24 0 0 1 28 34" stroke="#C8A96A" strokeWidth="1.5" strokeDasharray="2 2" opacity="0.8" />
+
+            {/* Daun Pintu Kanan (Buka 90 derajat) */}
+            <line x1="56" y1="34" x2="56" y2="10" stroke="#F7F6F1" strokeWidth="2.5" strokeLinecap="round" />
+            <path d="M56 10 A24 24 0 0 0 32 34" stroke="#C8A96A" strokeWidth="1.5" strokeDasharray="2 2" opacity="0.8" />
+          </>
+        ) : direction === "left" ? (
+          <>
+            {/* Daun Pintu Tunggal Kiri */}
+            <line x1="4" y1="34" x2="4" y2="6" stroke="#F7F6F1" strokeWidth="2.5" strokeLinecap="round" />
+            {/* Garis Busur Ayunan Pintu (90° Door Swing Arc) */}
+            <path d="M4 6 A28 28 0 0 1 32 34" stroke="#C8A96A" strokeWidth="1.5" strokeDasharray="2 2" opacity="0.85" />
+          </>
+        ) : (
+          <>
+            {/* Daun Pintu Tunggal Kanan */}
+            <line x1="56" y1="34" x2="56" y2="6" stroke="#F7F6F1" strokeWidth="2.5" strokeLinecap="round" />
+            {/* Garis Busur Ayunan Pintu (90° Door Swing Arc) */}
+            <path d="M56 6 A28 28 0 0 0 28 34" stroke="#C8A96A" strokeWidth="1.5" strokeDasharray="2 2" opacity="0.85" />
+          </>
+        )}
+      </svg>
+      {label && (
+        <span className="text-[9px] font-serif uppercase tracking-wider text-[#C8A96A] font-semibold mt-0.5">
+          {label}
+        </span>
+      )}
+    </div>
+  );
 }
 
+// Simbol Dinding Jendela Kaca Arsitektural (Glass Curtain Wall)
+function ArchitecturalGlassWall({
+  className = "",
+  label = "Jendela Kaca Citylight",
+}: {
+  className?: string;
+  label?: string;
+}) {
+  return (
+    <div className={`flex flex-col items-center justify-between select-none ${className}`}>
+      <div className="w-full flex items-center justify-between gap-1 py-1 px-2 rounded-lg bg-cyan-950/40 border-y-2 border-cyan-400/60 shadow-[0_0_15px_rgba(34,211,238,0.15)]">
+        <div className="flex items-center gap-1.5">
+          {/* Garis Blueprint Kaca Ganda (Double Glass Glazing) */}
+          <div className="flex flex-col gap-0.5">
+            <div className="w-12 h-[2px] bg-cyan-300" />
+            <div className="w-12 h-[2px] bg-cyan-400/60" />
+          </div>
+          <span className="text-[9px] font-serif font-bold uppercase tracking-wider text-cyan-200">
+            {label}
+          </span>
+        </div>
+        <div className="flex items-center gap-1">
+          <span className="w-1.5 h-1.5 rounded-full bg-cyan-400 animate-pulse" />
+          <span className="text-[8.5px] text-cyan-300/80 font-mono">PANORAMA VIEW</span>
+        </div>
+      </div>
+    </div>
+  );
+}
 function TableItem({
   table,
   isSelected,
   isOccupied,
   onSelect,
-}: TableItemProps) {
+}: {
+  table: DiningTable;
+  isSelected: boolean;
+  isOccupied: boolean;
+  onSelect: () => void;
+}) {
   const disabled = isOccupied;
 
-  // Warna status kursi
+  // Warna status kursi mewah (Kursi makan berlapis kain velvet)
   const chairColor = isSelected
-    ? "bg-lumiere-gold border-amber-300 shadow-sm shadow-lumiere-gold/50"
+    ? "bg-[#D6B87B] border-[#F7F6F1] shadow-md shadow-[#C8A96A]/40"
     : disabled
-    ? "bg-white/5 border-white/5"
-    : "bg-white/20 border-white/20 group-hover:bg-lumiere-gold/50 group-hover:border-lumiere-gold";
+    ? "bg-[#1E2E2A]/40 border-white/5 opacity-40"
+    : "bg-[#123830] border-[#C8A96A]/30 group-hover:bg-[#1A4D42] group-hover:border-[#C8A96A]/60 shadow-sm";
 
-  // Warna status meja
+  // Meja kayu mahoni / marmer Italia elegan dengan taplak
   const tableBgColor = isSelected
-    ? "bg-gradient-to-br from-lumiere-gold to-amber-500 text-obsidian-950 font-bold shadow-xl shadow-lumiere-gold/40 ring-4 ring-lumiere-gold/30 scale-105"
+    ? "bg-gradient-to-br from-[#E2C78A] via-[#C8A96A] to-[#A38345] text-[#071F1A] font-bold shadow-[0_10px_25px_rgba(200,169,106,0.4)] ring-2 ring-[#F7F6F1] scale-[1.03]"
     : isOccupied
-    ? "bg-rose-950/40 border-rose-900/50 text-rose-400 opacity-60 cursor-not-allowed"
-    : "bg-obsidian-850 border-white/15 text-lumiere-cream hover:border-lumiere-gold hover:shadow-lg hover:shadow-lumiere-gold/20 hover:scale-105";
+    ? "bg-[#1C1617]/90 border-rose-900/40 text-rose-400/70 opacity-60 cursor-not-allowed"
+    : "bg-gradient-to-br from-[#163830] to-[#0A221C] border-[#C8A96A]/35 text-[#F7F6F1] hover:border-[#C8A96A] hover:shadow-[0_8px_20px_rgba(200,169,106,0.2)] hover:scale-[1.03]";
 
-  // Render kursi berdasarkan kapasitas meja
+  // Render kursi & meja berdasarkan kapasitas
   const renderChairs = () => {
-    // 2-SEATER MEJA
+    // MEJA UNTUK 2 ORANG (Bistro Round / Intimate Square Table)
     if (table.capacity <= 2) {
       return (
-        <div className="flex items-center gap-1">
+        <div className="flex items-center gap-1.5 p-1">
+          {/* Kursi Kiri */}
           <span
-            className={`w-1.5 h-6 rounded-l-md border transition-all duration-200 ${chairColor}`}
+            className={`w-2.5 h-7 rounded-l-full border transition-all duration-300 ${chairColor}`}
           />
+          {/* Meja Bundar Bistro */}
           <div
-            className={`w-12 h-12 rounded-xl border flex flex-col items-center justify-center transition-all duration-200 ${tableBgColor}`}
+            className={`w-13 h-13 rounded-full border-2 flex flex-col items-center justify-center transition-all duration-300 relative overflow-hidden ${tableBgColor}`}
           >
-            <span className="text-xs font-bold leading-none">{table.code}</span>
+            {/* Lilin Meja / Ornamen Pusat */}
+            <div className={`w-2 h-2 rounded-full mb-0.5 ${isSelected ? "bg-[#071F1A]/40" : "bg-[#C8A96A]/60"}`} />
+            <span className="text-xs font-serif font-bold tracking-tight leading-none">{table.code}</span>
             <span
-              className={`text-[9px] mt-0.5 leading-none ${
-                isSelected ? "text-obsidian-900 font-semibold" : "text-lumiere-muted"
+              className={`text-[9px] font-sans mt-0.5 leading-none ${
+                isSelected ? "text-[#071F1A]/80 font-bold" : "text-[#A2B8AF]"
               }`}
             >
               2p
             </span>
           </div>
+          {/* Kursi Kanan */}
           <span
-            className={`w-1.5 h-6 rounded-r-md border transition-all duration-200 ${chairColor}`}
+            className={`w-2.5 h-7 rounded-r-full border transition-all duration-300 ${chairColor}`}
           />
         </div>
       );
     }
 
-    // 4-SEATER MEJA
+    // MEJA UNTUK 4 ORANG (Square Dining Table dengan 4 Kursi Makan)
     if (table.capacity <= 4) {
       return (
-        <div className="flex flex-col items-center">
-          <div className="flex gap-2.5 justify-center mb-0.5">
-            <span
-              className={`w-4 h-1.5 rounded-t-md border transition-all duration-200 ${chairColor}`}
-            />
-            <span
-              className={`w-4 h-1.5 rounded-t-md border transition-all duration-200 ${chairColor}`}
-            />
+        <div className="flex flex-col items-center p-1">
+          {/* Kursi Atas */}
+          <div className="flex gap-4 justify-center mb-1">
+            <span className={`w-5 h-2.5 rounded-t-lg border transition-all duration-300 ${chairColor}`} />
+            <span className={`w-5 h-2.5 rounded-t-lg border transition-all duration-300 ${chairColor}`} />
           </div>
+          {/* Meja Persegi Restoran */}
           <div
-            className={`w-14 h-12 rounded-xl border flex flex-col items-center justify-center transition-all duration-200 ${tableBgColor}`}
+            className={`w-16 h-14 rounded-xl border-2 flex flex-col items-center justify-center transition-all duration-300 relative shadow-sm ${tableBgColor}`}
           >
-            <span className="text-xs font-bold leading-none">{table.code}</span>
+            <div className={`w-2.5 h-2.5 rounded-full mb-0.5 ${isSelected ? "bg-[#071F1A]/40" : "bg-[#C8A96A]/60"}`} />
+            <span className="text-xs font-serif font-bold leading-none">{table.code}</span>
             <span
-              className={`text-[9px] mt-0.5 leading-none ${
-                isSelected ? "text-obsidian-900 font-semibold" : "text-lumiere-muted"
+              className={`text-[9px] font-sans mt-0.5 leading-none ${
+                isSelected ? "text-[#071F1A]/80 font-bold" : "text-[#A2B8AF]"
               }`}
             >
               4p
             </span>
           </div>
-          <div className="flex gap-2.5 justify-center mt-0.5">
-            <span
-              className={`w-4 h-1.5 rounded-b-md border transition-all duration-200 ${chairColor}`}
-            />
-            <span
-              className={`w-4 h-1.5 rounded-b-md border transition-all duration-200 ${chairColor}`}
-            />
+          {/* Kursi Bawah */}
+          <div className="flex gap-4 justify-center mt-1">
+            <span className={`w-5 h-2.5 rounded-b-lg border transition-all duration-300 ${chairColor}`} />
+            <span className={`w-5 h-2.5 rounded-b-lg border transition-all duration-300 ${chairColor}`} />
           </div>
         </div>
       );
     }
 
-    // 6-SEATER MEJA
+    // MEJA UNTUK 6 ORANG (Meja Persegi Panjang Keluarga)
     if (table.capacity <= 6) {
       return (
-        <div className="flex flex-col items-center">
-          <div className="flex gap-2 justify-center mb-0.5">
-            <span
-              className={`w-4 h-1.5 rounded-t-md border transition-all duration-200 ${chairColor}`}
-            />
-            <span
-              className={`w-4 h-1.5 rounded-t-md border transition-all duration-200 ${chairColor}`}
-            />
-            <span
-              className={`w-4 h-1.5 rounded-t-md border transition-all duration-200 ${chairColor}`}
-            />
+        <div className="flex flex-col items-center p-1">
+          {/* Kursi Atas */}
+          <div className="flex gap-3 justify-center mb-1">
+            <span className={`w-5 h-2.5 rounded-t-lg border transition-all duration-300 ${chairColor}`} />
+            <span className={`w-5 h-2.5 rounded-t-lg border transition-all duration-300 ${chairColor}`} />
+            <span className={`w-5 h-2.5 rounded-t-lg border transition-all duration-300 ${chairColor}`} />
           </div>
+          {/* Meja Persegi Panjang */}
           <div
-            className={`w-20 h-12 rounded-xl border flex flex-col items-center justify-center transition-all duration-200 ${tableBgColor}`}
+            className={`w-24 h-14 rounded-xl border-2 flex flex-col items-center justify-center transition-all duration-300 relative shadow-sm ${tableBgColor}`}
           >
-            <span className="text-xs font-bold leading-none">{table.code}</span>
+            <div className="flex items-center gap-1.5 mb-0.5">
+              <div className={`w-1.5 h-1.5 rounded-full ${isSelected ? "bg-[#071F1A]/40" : "bg-[#C8A96A]/50"}`} />
+              <div className={`w-2 h-2 rounded-full ${isSelected ? "bg-[#071F1A]/60" : "bg-[#C8A96A]/80"}`} />
+              <div className={`w-1.5 h-1.5 rounded-full ${isSelected ? "bg-[#071F1A]/40" : "bg-[#C8A96A]/50"}`} />
+            </div>
+            <span className="text-xs font-serif font-bold leading-none">{table.code}</span>
             <span
-              className={`text-[9px] mt-0.5 leading-none ${
-                isSelected ? "text-obsidian-900 font-semibold" : "text-lumiere-muted"
+              className={`text-[9px] font-sans mt-0.5 leading-none ${
+                isSelected ? "text-[#071F1A]/80 font-bold" : "text-[#A2B8AF]"
               }`}
             >
               6p
             </span>
           </div>
-          <div className="flex gap-2 justify-center mt-0.5">
-            <span
-              className={`w-4 h-1.5 rounded-b-md border transition-all duration-200 ${chairColor}`}
-            />
-            <span
-              className={`w-4 h-1.5 rounded-b-md border transition-all duration-200 ${chairColor}`}
-            />
-            <span
-              className={`w-4 h-1.5 rounded-b-md border transition-all duration-200 ${chairColor}`}
-            />
+          {/* Kursi Bawah */}
+          <div className="flex gap-3 justify-center mt-1">
+            <span className={`w-5 h-2.5 rounded-b-lg border transition-all duration-300 ${chairColor}`} />
+            <span className={`w-5 h-2.5 rounded-b-lg border transition-all duration-300 ${chairColor}`} />
+            <span className={`w-5 h-2.5 rounded-b-lg border transition-all duration-300 ${chairColor}`} />
           </div>
         </div>
       );
     }
 
-    // 10-SEATER / VIP BANQUET MEJA
+    // MEJA VIP 10 ORANG (Grand Banquet Suite)
     return (
-      <div className="flex flex-col items-center">
-        <div className="flex gap-2 justify-center mb-0.5">
-          <span
-            className={`w-4 h-1.5 rounded-t-md border transition-all duration-200 ${chairColor}`}
-          />
-          <span
-            className={`w-4 h-1.5 rounded-t-md border transition-all duration-200 ${chairColor}`}
-          />
-          <span
-            className={`w-4 h-1.5 rounded-t-md border transition-all duration-200 ${chairColor}`}
-          />
-          <span
-            className={`w-4 h-1.5 rounded-t-md border transition-all duration-200 ${chairColor}`}
-          />
+      <div className="flex flex-col items-center p-1">
+        {/* Kursi Atas */}
+        <div className="flex gap-3 justify-center mb-1">
+          <span className={`w-5 h-2.5 rounded-t-lg border transition-all duration-300 ${chairColor}`} />
+          <span className={`w-5 h-2.5 rounded-t-lg border transition-all duration-300 ${chairColor}`} />
+          <span className={`w-5 h-2.5 rounded-t-lg border transition-all duration-300 ${chairColor}`} />
+          <span className={`w-5 h-2.5 rounded-t-lg border transition-all duration-300 ${chairColor}`} />
         </div>
 
-        <div className="flex items-center gap-1">
-          <span
-            className={`w-1.5 h-6 rounded-l-md border transition-all duration-200 ${chairColor}`}
-          />
+        <div className="flex items-center gap-1.5">
+          {/* Kursi Sisi Kiri */}
+          <span className={`w-2.5 h-8 rounded-l-lg border transition-all duration-300 ${chairColor}`} />
+          {/* Meja Banquet Mewah */}
           <div
-            className={`w-28 h-14 rounded-2xl border flex flex-col items-center justify-center transition-all duration-200 ${tableBgColor}`}
+            className={`w-32 h-16 rounded-2xl border-2 flex flex-col items-center justify-center transition-all duration-300 relative shadow-md ${tableBgColor}`}
           >
-            <div className="flex items-center gap-1">
+            <div className="flex items-center gap-1.5 mb-1">
               {isSelected ? (
-                <Check className="w-3.5 h-3.5" />
+                <Check className="w-3.5 h-3.5 text-[#071F1A]" />
               ) : (
-                <Sparkles className="w-3 h-3 text-lumiere-gold" />
+                <Sparkles className="w-3 h-3 text-[#C8A96A]" />
               )}
-              <span className="text-xs font-bold leading-none">{table.code}</span>
+              <span className="text-xs font-serif font-bold tracking-wider leading-none">{table.code}</span>
             </div>
             <span
-              className={`text-[9px] mt-1 leading-none ${
-                isSelected ? "text-obsidian-900 font-semibold" : "text-lumiere-gold"
+              className={`text-[9px] font-sans font-medium leading-none ${
+                isSelected ? "text-[#071F1A]/90 font-bold" : "text-[#C8A96A]"
               }`}
             >
-              VIP · 10p
+              VIP · 10 Guests
             </span>
           </div>
-          <span
-            className={`w-1.5 h-6 rounded-r-md border transition-all duration-200 ${chairColor}`}
-          />
+          {/* Kursi Sisi Kanan */}
+          <span className={`w-2.5 h-8 rounded-r-lg border transition-all duration-300 ${chairColor}`} />
         </div>
 
-        <div className="flex gap-2 justify-center mt-0.5">
-          <span
-            className={`w-4 h-1.5 rounded-b-md border transition-all duration-200 ${chairColor}`}
-          />
-          <span
-            className={`w-4 h-1.5 rounded-b-md border transition-all duration-200 ${chairColor}`}
-          />
-          <span
-            className={`w-4 h-1.5 rounded-b-md border transition-all duration-200 ${chairColor}`}
-          />
-          <span
-            className={`w-4 h-1.5 rounded-b-md border transition-all duration-200 ${chairColor}`}
-          />
+        {/* Kursi Bawah */}
+        <div className="flex gap-3 justify-center mt-1">
+          <span className={`w-5 h-2.5 rounded-b-lg border transition-all duration-300 ${chairColor}`} />
+          <span className={`w-5 h-2.5 rounded-b-lg border transition-all duration-300 ${chairColor}`} />
+          <span className={`w-5 h-2.5 rounded-b-lg border transition-all duration-300 ${chairColor}`} />
+          <span className={`w-5 h-2.5 rounded-b-lg border transition-all duration-300 ${chairColor}`} />
         </div>
       </div>
     );

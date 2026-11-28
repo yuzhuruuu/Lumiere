@@ -93,27 +93,21 @@ export default function Navbar() {
 
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 h-20 flex items-center justify-between">
         {/* Brand Logo & Tagline */}
-        <Link href="/" className="flex items-center gap-3.5 group">
-          <div className="relative w-11 h-11 rounded-2xl bg-gradient-to-br from-[#C8A96A] via-[#B39355] to-[#8C6D32] p-[1.5px] shadow-lg shadow-[#C8A96A]/25 group-hover:scale-105 transition-transform duration-300">
-            <div className="w-full h-full rounded-[14px] bg-[#071F1A] flex items-center justify-center font-serif text-xl font-bold text-[#C8A96A]">
-              L
-            </div>
-            {/* Subtle glow dot */}
-            <span className="absolute -top-1 -right-1 w-2.5 h-2.5 rounded-full bg-[#C8A96A] blur-[1px] animate-pulse" />
+        <Link href="/" className="flex items-center gap-4 group">
+          <div className="relative w-14 h-14 sm:w-16 sm:h-16 flex items-center justify-center group-hover:scale-105 transition-transform duration-300">
+            <img
+              src="/images/logo-icon.png"
+              alt="Lumière Icon"
+              className="w-full h-full object-contain filter drop-shadow-[0_2px_14px_rgba(200,169,106,0.45)]"
+            />
           </div>
 
-          <div>
-            <div className="flex items-center gap-2">
-              <span className="font-serif text-xl font-bold tracking-[0.18em] text-[#F7F6F1] group-hover:text-[#C8A96A] transition-colors">
-                LUMIÈRE
-              </span>
-              <span className="text-[9px] uppercase tracking-[0.25em] font-serif text-[#C8A96A] font-semibold border border-[#C8A96A]/35 px-1.5 py-0.5 rounded bg-[#C8A96A]/10 hidden sm:inline">
-                Ristorante
-              </span>
-            </div>
-            <span className="hidden sm:block text-[9.5px] uppercase tracking-[0.28em] text-[#A2B8AF] font-light -mt-0.5">
-              Fine Dining & Lounge · Est. MMXXVI
-            </span>
+          <div className="flex flex-col justify-center">
+            <img
+              src="/images/logo-text-sub.png"
+              alt="Lumière Bar & Resto"
+              className="h-11 sm:h-12 w-auto object-contain filter drop-shadow-[0_2px_10px_rgba(200,169,106,0.4)]"
+            />
           </div>
         </Link>
 

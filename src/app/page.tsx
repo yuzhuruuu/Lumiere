@@ -35,14 +35,6 @@ import HomeHeroInteractive from "@/components/HomeHeroInteractive";
 import HomeSignatureShowcase from "@/components/HomeSignatureShowcase";
 import ScrollReveal from "@/components/ScrollReveal";
 import ItalianCrest from "@/components/ItalianCrest";
-import {
-  CherryTomato,
-  ChiliPod,
-  BasilLeaf,
-  RosemarySprig,
-  PeppercornCluster,
-  StudioLightingOverlay,
-} from "@/components/CulinaryAtmosphere";
 
 export const dynamic = "force-dynamic";
 
@@ -117,13 +109,23 @@ export default async function HomePage() {
   }, {});
 
   return (
-    <div className="space-y-32 pb-20 relative overflow-hidden bg-[#071F1A]">
-      {/* Studio Lighting Overlay */}
-      <StudioLightingOverlay />
+    <div className="space-y-24 pb-20 relative overflow-hidden bg-[#071F1A]">
+      {/* 1. HERO SECTION WITH AUTHENTIC ITALIAN RESTORANTE & BAR ATMOSPHERE */}
+      <section className="relative pt-6 sm:pt-10 pb-16 lg:pb-24 border-b border-[#C8A96A]/15 overflow-hidden">
+        {/* Authentic Italian Resto & Bar Background Atmosphere */}
+        <div className="absolute inset-0 pointer-events-none select-none z-0">
+          <img
+            src="https://images.unsplash.com/photo-1517248135467-4c7edcad34c4?auto=format&fit=crop&w=1920&q=80"
+            alt="Authentic Italian Dining & Bar Ambiance"
+            className="w-full h-full object-cover object-center opacity-25 filter brightness-[0.7] contrast-[1.15]"
+          />
+          {/* Deep Velvet Emerald and Warm Candlelight Gradient Overlays */}
+          <div className="absolute inset-0 bg-gradient-to-t from-[#071F1A] via-[#071F1A]/85 to-[#071F1A]/70" />
+          <div className="absolute inset-0 bg-radial-gradient from-transparent via-[#071F1A]/50 to-[#071F1A]" />
+          <div className="absolute top-1/4 left-1/2 -translate-x-1/2 w-full max-w-4xl h-96 rounded-full bg-[#C8A96A]/10 blur-[130px]" />
+        </div>
 
-      {/* 1. HERO SECTION */}
-      <section className="relative pt-10 sm:pt-16 pb-16 lg:pb-24 border-b border-[#C8A96A]/15">
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 relative z-10">
           <ScrollReveal direction="fade" delayMs={50}>
             <HomeHeroInteractive
               minOrderAmount={restaurant.min_order_amount}
@@ -142,16 +144,6 @@ export default async function HomePage() {
 
       {/* 3. INTERACTIVE 2D FLOOR PLAN TEASER */}
       <section className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 relative">
-        <div className="absolute -top-10 -right-4 z-20 hidden md:block animate-float-slow">
-          <CherryTomato size={68} rotate={18} />
-        </div>
-        <div className="absolute -bottom-8 -left-4 z-20 hidden md:block animate-float-reverse">
-          <BasilLeaf size={44} rotate={-35} />
-        </div>
-        <div className="absolute -top-14 left-1/3 z-10 pointer-events-none hidden md:block">
-          <PeppercornCluster />
-        </div>
-
         <ScrollReveal direction="up" delayMs={120}>
           <div className="relative rounded-3xl p-6 sm:p-12 bg-gradient-to-br from-[#09251F] via-[#071F1A] to-[#04120F] border border-[#C8A96A]/35 shadow-[0_25px_80px_rgba(0,0,0,0.9)] overflow-hidden group">
             <div className="absolute -right-12 -bottom-12 opacity-[0.03] pointer-events-none">
@@ -305,20 +297,6 @@ export default async function HomePage() {
 
       {/* 5. FEATURED MENU SECTION WITH MATCHING DISH IMAGES */}
       <section className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 relative">
-        <div className="absolute -bottom-16 -left-6 z-20 flex items-end gap-1.5 pointer-events-none hidden lg:flex">
-          <CherryTomato size={82} rotate={-10} />
-          <CherryTomato size={56} rotate={32} className="-ml-5 -mb-2" />
-        </div>
-        <div className="absolute -bottom-12 left-44 z-10 hidden lg:block pointer-events-none">
-          <RosemarySprig size={105} rotate={50} />
-        </div>
-        <div className="absolute -top-10 right-14 z-20 hidden sm:block animate-float-slow">
-          <BasilLeaf size={48} rotate={-20} />
-        </div>
-        <div className="absolute -bottom-6 left-56 z-10 pointer-events-none hidden lg:block">
-          <PeppercornCluster />
-        </div>
-
         <ScrollReveal direction="up" delayMs={80}>
           <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4 mb-12">
             <div>

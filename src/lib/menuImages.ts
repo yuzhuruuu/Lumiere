@@ -76,9 +76,8 @@ export const MENU_ITEM_IMAGES: Record<string, string> = {
   "Premium Cheese Board":
     "https://images.unsplash.com/photo-1631452180519-c014fe946bc7?auto=format&fit=crop&w=800&q=80",
   "Signature Sharing Platter":
-    "https://images.unsplash.com/photo-1544025162-d76694265947?auto=format&fit=crop&w=800&q=80",
+    "https://images.unsplash.com/photo-1555939594-58d7cb561ad1?auto=format&fit=crop&w=800&q=80",
   "French Fries": "/images/french-fries.jpg",
-  "Fench Fries": "/images/french-fries.jpg",
   "Onion Rings": "/images/onion-rings.jpg",
 };
 

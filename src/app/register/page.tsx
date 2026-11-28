@@ -6,7 +6,6 @@ import { useRouter } from "next/navigation";
 import { createClient } from "@/lib/supabase/client";
 import { registerSchema } from "@/lib/validation";
 import { UserPlus, AlertCircle, CheckCircle2 } from "lucide-react";
-import GoogleIcon from "@/components/GoogleIcon";
 import ItalianCrest from "@/components/ItalianCrest";
 
 function RegisterForm() {
@@ -18,29 +17,8 @@ function RegisterForm() {
   const [phone, setPhone] = useState("");
   const [password, setPassword] = useState("");
   const [loading, setLoading] = useState(false);
-  const [loadingGoogle, setLoadingGoogle] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [success, setSuccess] = useState(false);
-
-  const handleGoogleSignUp = async () => {
-    setLoadingGoogle(true);
-    setError(null);
-
-    const callbackUrl = new URL("/auth/callback", window.location.origin);
-    callbackUrl.searchParams.set("next", "/reservasi");
-
-    const { error: oauthError } = await supabase.auth.signInWithOAuth({
-      provider: "google",
-      options: {
-        redirectTo: callbackUrl.toString(),
-      },
-    });
-
-    if (oauthError) {
-      setError(oauthError.message || "Gagal menghubungkan ke Google.");
-      setLoadingGoogle(false);
-    }
-  };
 
   const handleRegister = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -129,27 +107,7 @@ function RegisterForm() {
             </div>
           </div>
         ) : (
-          <>
-            {/* Daftar Cepat dengan Google */}
-            <button
-              type="button"
-              onClick={handleGoogleSignUp}
-              disabled={loading || loadingGoogle}
-              className="w-full flex items-center justify-center gap-3 py-3.5 px-4 rounded-2xl border border-[#C8A96A]/30 bg-[#051511] hover:bg-[#09251F] text-[#F7F6F1] text-xs font-serif tracking-wide transition shadow-md hover:border-[#C8A96A]/60 active:scale-[0.99] disabled:opacity-50"
-            >
-              <GoogleIcon className="w-4 h-4 shrink-0" />
-              <span>{loadingGoogle ? "Menghubungkan ke Google..." : "Daftar Cepat dengan Google"}</span>
-            </button>
-
-            <div className="relative flex items-center justify-center">
-              <div className="border-t border-[#E6F0E9]/10 w-full" />
-              <span className="bg-[#071F1A] px-3 text-[10px] uppercase font-serif tracking-[0.2em] text-[#A2B8AF] shrink-0">
-                atau isi formulir tamu
-              </span>
-              <div className="border-t border-[#E6F0E9]/10 w-full" />
-            </div>
-
-            <form onSubmit={handleRegister} className="space-y-4">
+          <form onSubmit={handleRegister} className="space-y-4">
               <div>
                 <label className="block text-xs font-serif text-[#C8A96A] mb-1.5">
                   Nama Lengkap (Nome e Cognome) *
@@ -209,14 +167,13 @@ function RegisterForm() {
 
               <button
                 type="submit"
-                disabled={loading || loadingGoogle}
+                disabled={loading}
                 className="btn-primary w-full py-4 font-serif text-sm tracking-wide"
               >
                 <UserPlus className="w-4 h-4 text-[#0F3D34]" />
                 <span>{loading ? "Mendaftarkan Tamu..." : "Konfirmasi Registrasi Tamu"}</span>
               </button>
             </form>
-          </>
         )}
 
         <p className="text-center text-xs text-[#A2B8AF] font-light">
