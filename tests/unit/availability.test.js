@@ -1,13 +1,16 @@
 import { describe, expect, it } from 'vitest'
 import {
   addMinutesToTime,
+  canAddTable,
   dayOfWeekForDate,
+  evaluateSeatSelection,
   formatMinutesAsTime,
   getConflictingTableIds,
   isWithinOperatingHours,
   parseTimeToMinutes,
   timesOverlap,
 } from '@/lib/utils/availability'
+import { calculateBill, calculateVipServiceFee } from '@/lib/utils/bill'
 
 describe('parseTimeToMinutes', () => {
   it('mengubah HH:MM dan HH:MM:SS menjadi menit', () => {
@@ -93,5 +96,83 @@ describe('isWithinOperatingHours', () => {
     expect(
       isWithinOperatingHours('19:00', 120, '10:00', '24:00', true)
     ).toBe(false)
+  })
+})
+
+describe('evaluateSeatSelection & canAddTable', () => {
+  const sampleTables = [
+    { id: 1, code: 'T01', capacity: 2, area: 'Indoor', is_active: true },
+    { id: 2, code: 'T02', capacity: 4, area: 'Indoor', is_active: true },
+    { id: 3, code: 'VIP01', capacity: 10, area: 'VIP', is_active: true },
+  ]
+
+  it('menolak jika kapasitas kursi restoran tidak cukup untuk tamu', () => {
+    const res = evaluateSeatSelection({
+      guestCount: 20,
+      tables: sampleTables,
+      selectedTableIds: [],
+      occupiedTableIds: [],
+    })
+    expect(res.valid).toBe(false)
+    expect(res.status).toBe('insufficient_restaurant_seats')
+  })
+
+  it('menolak jika kursi terpilih kurang dari jumlah tamu', () => {
+    const res = evaluateSeatSelection({
+      guestCount: 5,
+      tables: sampleTables,
+      selectedTableIds: [1],
+      occupiedTableIds: [],
+    })
+    expect(res.valid).toBe(false)
+    expect(res.status).toBe('insufficient_selected_seats')
+    expect(res.remainingSeatsNeeded).toBe(3)
+  })
+
+  it('menolak kombinasi meja berlebihan dan melarang tambah meja jika sudah cukup', () => {
+    const excessive = evaluateSeatSelection({
+      guestCount: 2,
+      tables: sampleTables,
+      selectedTableIds: [1, 2],
+      occupiedTableIds: [],
+    })
+    expect(excessive.valid).toBe(false)
+    expect(excessive.status).toBe('excessive_tables')
+
+    const addCheck = canAddTable({
+      guestCount: 2,
+      tables: sampleTables,
+      selectedTableIds: [1],
+      candidateTableId: 2,
+    })
+    expect(addCheck.allowed).toBe(false)
+  })
+
+  it('menerima kombinasi kursi yang pas dan optimal', () => {
+    const valid = evaluateSeatSelection({
+      guestCount: 6,
+      tables: sampleTables,
+      selectedTableIds: [1, 2],
+      occupiedTableIds: [],
+    })
+    expect(valid.valid).toBe(true)
+    expect(valid.status).toBe('valid')
+  })
+})
+
+describe('calculateVipServiceFee & calculateBill', () => {
+  it('menghitung biaya layanan VIP berdasarkan meja VIP yang dipilih', () => {
+    const tables = [
+      { id: 1, code: 'T01', area: 'Indoor', capacity: 2 },
+      { id: 3, code: 'VIP01', area: 'VIP', capacity: 10 },
+    ]
+    const vipFee = calculateVipServiceFee(tables, 50000)
+    expect(vipFee).toBe(50000)
+
+    const bill = calculateBill(300000, 10, 50, vipFee)
+    expect(bill.tax_amount).toBe(30000)
+    expect(bill.vip_service_fee).toBe(50000)
+    expect(bill.total_amount).toBe(380000)
+    expect(bill.dp_amount).toBe(190000)
   })
 })

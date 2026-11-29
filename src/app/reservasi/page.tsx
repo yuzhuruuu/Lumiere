@@ -38,6 +38,15 @@ import {
   Info,
 } from "lucide-react";
 import RestaurantFloorPlan from "@/components/RestaurantFloorPlan";
+import {
+  canAddTable,
+  evaluateSeatSelection,
+} from "@/lib/utils/availability";
+import {
+  calculateBill,
+  calculateVipServiceFee,
+  DEFAULT_VIP_SERVICE_FEE,
+} from "@/lib/utils/bill";
 
 const DURATION_OPTIONS = [30, 60, 90, 120, 150, 180, 210, 240];
 
@@ -199,6 +208,18 @@ export default function ReservasiPage() {
       );
       const json = await res.json();
       const occ: number[] = json.occupiedTableIds || [];
+      const availableSeats = tables
+        .filter((t) => t.is_active && !occ.includes(t.id))
+        .reduce((sum, t) => sum + t.capacity, 0);
+
+      if (tables.length > 0 && guestCount > availableSeats) {
+        setError(
+          `Kapasitas kursi tersedia pada jam tersebut hanya ${availableSeats} kursi, tidak cukup untuk ${guestCount} tamu.`
+        );
+        setLoadingTables(false);
+        return;
+      }
+
       setOccupiedTableIds(occ);
       // Deselect any table that is now occupied
       setSelectedTableIds((prev) => prev.filter((id) => !occ.includes(id)));
@@ -211,23 +232,42 @@ export default function ReservasiPage() {
     setStep(2);
   };
 
-  // Selected tables data & capacity calculations
+  // Selected tables data & capacity calculations (based on kursi)
+  const maxSeats = useMemo(
+    () => tables.reduce((sum, t) => sum + t.capacity, 0) || 50,
+    [tables]
+  );
+
   const selectedTables = useMemo(
     () => tables.filter((t) => selectedTableIds.includes(t.id)),
     [tables, selectedTableIds]
   );
 
-  const totalSelectedCapacity = useMemo(
-    () => selectedTables.reduce((sum, t) => sum + t.capacity, 0),
-    [selectedTables]
+  const seatEval = useMemo(
+    () =>
+      evaluateSeatSelection({
+        guestCount,
+        tables,
+        selectedTableIds,
+        occupiedTableIds,
+      }),
+    [guestCount, tables, selectedTableIds, occupiedTableIds]
   );
 
-  const isCapacityMet = totalSelectedCapacity >= guestCount;
+  const totalSelectedCapacity = seatEval.totalSelectedCapacity;
+  const isCapacityMet = seatEval.valid;
 
-  // Hitungan subtotal, pajak, total, dan DP
+  // Hitungan subtotal, pajak, biaya layanan VIP, total, dan DP
   const minOrderAmount = Number(restaurant?.min_order_amount ?? 300000);
   const taxPct = Number(restaurant?.tax_percentage ?? 10);
   const dpPct = Number(restaurant?.dp_percentage ?? 50);
+  const vipFeePerTable = Number(
+    restaurant?.vip_service_fee ?? DEFAULT_VIP_SERVICE_FEE
+  );
+  const vipServiceFee = useMemo(
+    () => calculateVipServiceFee(selectedTables, vipFeePerTable),
+    [selectedTables, vipFeePerTable]
+  );
 
   const cartItemsList = useMemo(() => {
     return Object.entries(cart)
@@ -245,9 +285,13 @@ export default function ReservasiPage() {
     () => cartItemsList.reduce((acc, item) => acc + item.subtotal, 0),
     [cartItemsList]
   );
-  const taxAmount = Math.round((subtotal * taxPct) / 100);
-  const totalAmount = subtotal + taxAmount;
-  const dpAmount = Math.round((totalAmount * dpPct) / 100);
+  const bill = useMemo(
+    () => calculateBill(subtotal, taxPct, dpPct, vipServiceFee),
+    [subtotal, taxPct, dpPct, vipServiceFee]
+  );
+  const taxAmount = bill.tax_amount;
+  const totalAmount = bill.total_amount;
+  const dpAmount = bill.dp_amount;
   const shortfall = Math.max(0, minOrderAmount - subtotal);
 
   const updateCartQty = (menuId: number, delta: number) => {
@@ -263,11 +307,21 @@ export default function ReservasiPage() {
 
   const handleToggleTable = (tableId: number) => {
     setError(null);
-    setSelectedTableIds((prev) =>
-      prev.includes(tableId)
-        ? prev.filter((id) => id !== tableId)
-        : [...prev, tableId]
-    );
+    if (selectedTableIds.includes(tableId)) {
+      setSelectedTableIds((prev) => prev.filter((id) => id !== tableId));
+    } else {
+      const check = canAddTable({
+        guestCount,
+        tables,
+        selectedTableIds,
+        candidateTableId: tableId,
+      });
+      if (!check.allowed) {
+        setError(check.reason);
+        return;
+      }
+      setSelectedTableIds((prev) => [...prev, tableId]);
+    }
   };
 
   const handleSubmitReservation = async () => {
@@ -497,15 +551,17 @@ export default function ReservasiPage() {
 
             <div>
               <label className="block text-xs font-medium text-lumiere-muted mb-1.5">
-                Jumlah Pengunjung *
+                Jumlah Pengunjung * (Maks. {maxSeats} Kursi)
               </label>
               <input
                 type="number"
                 min={1}
-                max={50}
+                max={maxSeats}
                 value={guestCount}
                 onChange={(e) =>
-                  setGuestCount(Math.max(1, Math.min(50, Number(e.target.value))))
+                  setGuestCount(
+                    Math.max(1, Math.min(maxSeats, Number(e.target.value)))
+                  )
                 }
                 className="input-dark"
               />
@@ -584,6 +640,7 @@ export default function ReservasiPage() {
             selectedTableIds={selectedTableIds}
             occupiedTableIds={occupiedTableIds}
             guestCount={guestCount}
+            vipFeePerTable={vipFeePerTable}
             onToggleTable={handleToggleTable}
             onContinue={() => {
               if (selectedTableIds.length === 0 || !isCapacityMet) {
@@ -882,6 +939,12 @@ export default function ReservasiPage() {
                   <span>Pajak ({taxPct}%)</span>
                   <span>{formatIDR(taxAmount)}</span>
                 </div>
+                {vipServiceFee > 0 && (
+                  <div className="flex justify-between text-amber-300">
+                    <span>Biaya Layanan Kursi VIP</span>
+                    <span>{formatIDR(vipServiceFee)}</span>
+                  </div>
+                )}
                 <div className="flex justify-between font-bold text-sm text-lumiere-cream pt-1">
                   <span>Total Tagihan</span>
                   <span className="text-lumiere-gold">

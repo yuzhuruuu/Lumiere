@@ -60,6 +60,7 @@ export interface RestaurantProfile {
   min_order_amount: number;
   dp_percentage: number;
   tax_percentage: number;
+  vip_service_fee?: number;
   pending_timeout_minutes: number;
   no_show_grace_minutes?: number;
   cancel_cutoff_days?: number;
@@ -204,6 +205,7 @@ export interface Invoice {
   reservation_id: string;
   subtotal: number;
   tax_amount: number;
+  vip_service_fee?: number;
   total_amount: number;
   dp_amount: number;
   payment_status: InvoiceStatus;

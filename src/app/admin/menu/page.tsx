@@ -4,6 +4,7 @@ import React, { useEffect, useState } from "react";
 import { createClient } from "@/lib/supabase/client";
 import {
   formatIDR,
+  getMenuItemImageUrl,
   getStoragePublicUrl,
   translateDbError,
 } from "@/lib/utils";
@@ -42,7 +43,29 @@ export default function AdminMenuPage() {
   const [itemPrice, setItemPrice] = useState("");
   const [itemAvailable, setItemAvailable] = useState(true);
   const [itemPhotoFile, setItemPhotoFile] = useState<File | null>(null);
+  const [editingPhotoPath, setEditingPhotoPath] = useState<string | null>(null);
+  const [localPreviewUrl, setLocalPreviewUrl] = useState<string | null>(null);
+  const [imageLoadStatus, setImageLoadStatus] = useState<
+    "idle" | "loading" | "loaded" | "error"
+  >("idle");
   const [saving, setSaving] = useState(false);
+
+  useEffect(() => {
+    if (!itemPhotoFile) {
+      setLocalPreviewUrl(null);
+      return;
+    }
+    const objUrl = URL.createObjectURL(itemPhotoFile);
+    setLocalPreviewUrl(objUrl);
+    setImageLoadStatus("loading");
+    return () => URL.revokeObjectURL(objUrl);
+  }, [itemPhotoFile]);
+
+  const activePreviewUrl = localPreviewUrl
+    ? localPreviewUrl
+    : editingPhotoPath
+    ? getMenuItemImageUrl(editingPhotoPath, itemName)
+    : null;
 
   const loadData = async () => {
     const [catRes, itemRes] = await Promise.all([
@@ -118,6 +141,8 @@ export default function AdminMenuPage() {
     setItemPrice("");
     setItemAvailable(true);
     setItemPhotoFile(null);
+    setEditingPhotoPath(null);
+    setImageLoadStatus("idle");
     if (categories.length > 0) setItemCatId(categories[0].id);
   };
 
@@ -129,6 +154,8 @@ export default function AdminMenuPage() {
     setItemPrice(String(m.price));
     setItemAvailable(m.is_available);
     setItemPhotoFile(null);
+    setEditingPhotoPath(m.photo_path || null);
+    setImageLoadStatus(m.photo_path ? "loading" : "idle");
     window.scrollTo({ top: 0, behavior: "smooth" });
   };
 
@@ -442,6 +469,61 @@ export default function AdminMenuPage() {
                 <span>Tersedia Dipesan</span>
               </label>
             </div>
+
+            {/* Preview Gambar Menu Saat Edit / Pilih File (Cek Link Gambar) */}
+            {(editingItemId || activePreviewUrl) && (
+              <div className="p-3.5 rounded-xl bg-obsidian-900 border border-white/10 flex flex-col sm:flex-row items-start sm:items-center gap-4">
+                <div className="w-24 h-24 rounded-xl bg-obsidian-950 border border-white/10 overflow-hidden shrink-0 flex items-center justify-center">
+                  {activePreviewUrl ? (
+                    <img
+                      key={activePreviewUrl}
+                      src={activePreviewUrl}
+                      alt={itemName || "Preview Menu"}
+                      onLoad={() => setImageLoadStatus("loaded")}
+                      onError={() => setImageLoadStatus("error")}
+                      className="w-full h-full object-cover"
+                    />
+                  ) : (
+                    <UtensilsCrossed className="w-6 h-6 text-lumiere-muted" />
+                  )}
+                </div>
+                <div className="space-y-1.5 min-w-0 flex-1 text-xs">
+                  <div className="font-semibold text-lumiere-cream">
+                    Preview Foto Menu & Status Link
+                  </div>
+                  {activePreviewUrl ? (
+                    <>
+                      <div className="text-[11px] text-lumiere-muted font-mono truncate">
+                        {localPreviewUrl
+                          ? `File baru: ${itemPhotoFile?.name}`
+                          : editingPhotoPath}
+                      </div>
+                      {imageLoadStatus === "loaded" && (
+                        <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[11px] font-medium bg-emerald-500/15 text-emerald-300 border border-emerald-500/30">
+                          <CheckCircle2 className="w-3.5 h-3.5" />
+                          Gambar berhasil dimuat (Link aktif)
+                        </span>
+                      )}
+                      {imageLoadStatus === "loading" && (
+                        <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[11px] font-medium bg-amber-500/15 text-amber-300 border border-amber-500/30">
+                          Memuat gambar...
+                        </span>
+                      )}
+                      {imageLoadStatus === "error" && (
+                        <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[11px] font-medium bg-rose-500/15 text-rose-300 border border-rose-500/30">
+                          <AlertCircle className="w-3.5 h-3.5" />
+                          Gambar gagal dimuat (Link rusak / tidak ditemukan)
+                        </span>
+                      )}
+                    </>
+                  ) : (
+                    <span className="text-[11px] text-amber-300">
+                      Menu ini belum memiliki foto (`photo_path` kosong). Unggah foto untuk menambahkannya.
+                    </span>
+                  )}
+                </div>
+              </div>
+            )}
 
             <div className="flex gap-2 pt-1">
               <button type="submit" disabled={saving} className="btn-primary">

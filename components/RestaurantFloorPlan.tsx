@@ -2,6 +2,12 @@
 
 import React, { useState } from "react";
 import type { DiningTable } from "@/types/database";
+import { evaluateSeatSelection } from "@/lib/utils/availability";
+import {
+  calculateVipServiceFee,
+  DEFAULT_VIP_SERVICE_FEE,
+} from "@/lib/utils/bill";
+import { formatIDR } from "@/lib/utils";
 import {
   Users,
   Check,
@@ -22,6 +28,7 @@ interface RestaurantFloorPlanProps {
   selectedTableId?: number | null;
   occupiedTableIds: number[];
   guestCount: number;
+  vipFeePerTable?: number;
   onToggleTable?: (tableId: number) => void;
   onSelectTable?: (tableId: number) => void;
   onContinue?: () => void;
@@ -33,6 +40,7 @@ export default function RestaurantFloorPlan({
   selectedTableId,
   occupiedTableIds,
   guestCount,
+  vipFeePerTable = DEFAULT_VIP_SERVICE_FEE,
   onToggleTable,
   onSelectTable,
   onContinue,
@@ -61,8 +69,15 @@ export default function RestaurantFloorPlan({
   );
 
   const selectedTables = tables.filter((t) => currentSelectedIds.includes(t.id));
-  const totalCapacity = selectedTables.reduce((sum, t) => sum + t.capacity, 0);
-  const capacityMet = totalCapacity >= guestCount;
+  const seatEval = evaluateSeatSelection({
+    guestCount,
+    tables,
+    selectedTableIds: currentSelectedIds,
+    occupiedTableIds,
+  });
+  const totalCapacity = seatEval.totalSelectedCapacity;
+  const capacityMet = seatEval.valid;
+  const vipServiceFee = calculateVipServiceFee(selectedTables, vipFeePerTable);
 
   // Pelanggan dapat memesan lebih dari 1 meja sekaligus.
   // Kapasitas gabungan meja harus mencukupi jumlah tamu.
@@ -486,16 +501,28 @@ export default function RestaurantFloorPlan({
                     ? `Meja Terpilih (${selectedTables.length} Meja): ${selectedTables.map((t) => t.code).join(", ")}`
                     : `Meja Terpilih: ${selectedTables.map((t) => t.code).join(", ")}`}
                 </span>
-                {capacityMet && (
+                {seatEval.status === "valid" && (
                   <span className="px-2 py-0.5 rounded text-[10px] font-medium bg-emerald-500/20 text-emerald-300 border border-emerald-500/30 flex items-center gap-1">
                     <Check className="w-3 h-3" />
                     Kapasitas Terpenuhi ({totalCapacity} Kursi)
                   </span>
                 )}
-                {!capacityMet && (
+                {seatEval.status === "insufficient_selected_seats" && (
                   <span className="px-2 py-0.5 rounded text-[10px] font-medium bg-amber-500/20 text-amber-300 border border-amber-500/30 flex items-center gap-1">
                     <AlertTriangle className="w-3 h-3" />
-                    Kurang {guestCount - totalCapacity} Kursi Lagi
+                    Kurang {seatEval.remainingSeatsNeeded} Kursi Lagi
+                  </span>
+                )}
+                {seatEval.status === "excessive_tables" && (
+                  <span className="px-2 py-0.5 rounded text-[10px] font-medium bg-rose-500/20 text-rose-300 border border-rose-500/30 flex items-center gap-1">
+                    <AlertTriangle className="w-3 h-3" />
+                    {seatEval.message}
+                  </span>
+                )}
+                {vipServiceFee > 0 && (
+                  <span className="px-2 py-0.5 rounded text-[10px] font-medium bg-amber-500/20 text-amber-200 border border-amber-400/40 flex items-center gap-1">
+                    <Sparkles className="w-3 h-3 text-lumiere-gold" />
+                    Biaya Layanan VIP: +{formatIDR(vipServiceFee)}
                   </span>
                 )}
                 {selectedTables.length > 1 && (

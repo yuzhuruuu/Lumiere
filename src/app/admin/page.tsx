@@ -10,6 +10,7 @@ import {
 } from "@/components/StatusBadge";
 import type { Invoice, Payment, Reservation } from "@/types/database";
 import { Download, Search, ExternalLink } from "lucide-react";
+import * as XLSX from "xlsx";
 
 type InvoiceWithRelations = Invoice & {
   reservations?: Reservation;
@@ -113,42 +114,78 @@ export default function AdminTransactionRecapPage() {
     });
   }, [enrichedInvoices, statusFilter, search]);
 
-  const handleExportCsv = () => {
-    const headers = [
-      "No Invoice",
-      "Kode Reservasi",
-      "Pelanggan",
-      "Tanggal Reservasi",
-      "Subtotal",
-      "Pajak",
-      "Total Tagihan",
-      "Pembayaran Diterima",
-      "Sisa Tagihan",
-      "Status Pembayaran",
-    ];
-    const rows = filteredInvoices.map((i) => [
-      i.invoice_number,
-      i.reservations?.reservation_code || "-",
-      `"${(i.reservations?.contact_name || "-").replace(/"/g, '""')}"`,
-      i.reservations?.reservation_date || "-",
-      i.subtotal,
-      i.tax_amount,
-      i.total_amount,
-      i.paidAmount,
-      i.remaining,
-      i.payment_status,
-    ]);
+  const handleExportXlsx = () => {
+    const todayStr = new Date().toISOString().slice(0, 10);
 
-    const csv = [headers.join(","), ...rows.map((r) => r.join(","))].join("\n");
-    const blob = new Blob([csv], { type: "text/csv;charset=utf-8;" });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement("a");
-    a.href = url;
-    a.download = `rekap-transaksi-lumiere-${new Date()
-      .toISOString()
-      .slice(0, 10)}.csv`;
-    a.click();
-    URL.revokeObjectURL(url);
+    const rows = filteredInvoices.map((i, idx) => ({
+      No: idx + 1,
+      "No Invoice": i.invoice_number,
+      "Kode Reservasi": i.reservations?.reservation_code || "-",
+      Pelanggan: i.reservations?.contact_name || "-",
+      "Tanggal Reservasi": i.reservations?.reservation_date || "-",
+      Subtotal: Number(i.subtotal) || 0,
+      Pajak: Number(i.tax_amount) || 0,
+      "Biaya Layanan VIP": Number(i.vip_service_fee || 0),
+      "Total Tagihan": Number(i.total_amount) || 0,
+      "Pembayaran Diterima": Number(i.paidAmount) || 0,
+      "Sisa Tagihan": Number(i.remaining) || 0,
+      "Status Pembayaran": i.payment_status,
+    }));
+
+    const totalSubtotal = rows.reduce((s, r) => s + r.Subtotal, 0);
+    const totalTax = rows.reduce((s, r) => s + r.Pajak, 0);
+    const totalVip = rows.reduce((s, r) => s + r["Biaya Layanan VIP"], 0);
+    const totalTagihan = rows.reduce((s, r) => s + r["Total Tagihan"], 0);
+    const totalDiterima = rows.reduce((s, r) => s + r["Pembayaran Diterima"], 0);
+    const totalSisa = rows.reduce((s, r) => s + r["Sisa Tagihan"], 0);
+
+    rows.push({
+      No: "" as unknown as number,
+      "No Invoice": "TOTAL",
+      "Kode Reservasi": "",
+      Pelanggan: "",
+      "Tanggal Reservasi": "",
+      Subtotal: totalSubtotal,
+      Pajak: totalTax,
+      "Biaya Layanan VIP": totalVip,
+      "Total Tagihan": totalTagihan,
+      "Pembayaran Diterima": totalDiterima,
+      "Sisa Tagihan": totalSisa,
+      "Status Pembayaran": "" as Invoice["payment_status"],
+    });
+
+    const wsTransaksi = XLSX.utils.json_to_sheet(rows);
+    wsTransaksi["!cols"] = [
+      { wch: 5 },
+      { wch: 20 },
+      { wch: 20 },
+      { wch: 24 },
+      { wch: 16 },
+      { wch: 15 },
+      { wch: 14 },
+      { wch: 18 },
+      { wch: 16 },
+      { wch: 20 },
+      { wch: 16 },
+      { wch: 18 },
+    ];
+
+    const summaryRows = [
+      { Metrik: "Tanggal Ekspor", Nilai: todayStr },
+      { Metrik: "Total Reservasi", Nilai: summary.totalReservations },
+      { Metrik: "Total Invoice", Nilai: summary.totalInvoices },
+      { Metrik: "Total Tagihan Aktif (Rp)", Nilai: summary.totalBilled },
+      { Metrik: "Total Pembayaran Diterima (Rp)", Nilai: summary.totalReceived },
+      { Metrik: "Total Sisa Tagihan (Rp)", Nilai: summary.totalRemaining },
+    ];
+    const wsRingkasan = XLSX.utils.json_to_sheet(summaryRows);
+    wsRingkasan["!cols"] = [{ wch: 32 }, { wch: 22 }];
+
+    const wb = XLSX.utils.book_new();
+    XLSX.utils.book_append_sheet(wb, wsTransaksi, "Rekap Transaksi");
+    XLSX.utils.book_append_sheet(wb, wsRingkasan, "Ringkasan");
+
+    XLSX.writeFile(wb, `rekap-transaksi-lumiere-${todayStr}.xlsx`);
   };
 
   return (
@@ -166,9 +203,9 @@ export default function AdminTransactionRecapPage() {
             distribusi status reservasi.
           </p>
         </div>
-        <button onClick={handleExportCsv} className="btn-secondary shrink-0">
+        <button onClick={handleExportXlsx} className="btn-secondary shrink-0">
           <Download className="w-4 h-4 text-lumiere-gold" />
-          Ekspor CSV
+          Ekspor Excel (.xlsx)
         </button>
       </div>
 

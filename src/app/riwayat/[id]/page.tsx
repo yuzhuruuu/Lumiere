@@ -78,11 +78,25 @@ function ReservationDetailContent() {
   const [successMsg, setSuccessMsg] = useState<string | null>(null);
 
   // Self-Service Payment Submission State (v0.5)
+  const [paymentMode, setPaymentMode] = useState<"gateway" | "manual">("gateway");
   const [payChoice, setPayChoice] = useState<PaymentChoice>("dp_50");
   const [payMethod, setPayMethod] = useState<PaymentMethod>("transfer");
   const [proofFile, setProofFile] = useState<File | null>(null);
   const [uploadingPay, setUploadingPay] = useState(false);
   const [copiedBank, setCopiedBank] = useState(false);
+
+  // Payment Gateway Simulator / Midtrans Snap State
+  const [gatewayLoading, setGatewayLoading] = useState(false);
+  const [gatewaySession, setGatewaySession] = useState<{
+    order_id: string;
+    amount: number;
+    invoice_number: string;
+    channels: { id: string; label: string; group: string }[];
+  } | null>(null);
+  const [gatewayChannel, setGatewayChannel] = useState<
+    "qris" | "gopay" | "va_bca" | "va_mandiri" | "credit_card"
+  >("qris");
+  const [gatewayConfirming, setGatewayConfirming] = useState(false);
 
   // Table Change Modal State (Draft / Conflict)
   const [showTableModal, setShowTableModal] = useState(false);
@@ -225,6 +239,81 @@ function ReservationDetailContent() {
       setError(translateDbError(err));
     } finally {
       setUploadingPay(false);
+    }
+  };
+
+  // Start Payment Gateway Session (Midtrans Snap / Sandbox Simulator)
+  const handleStartGateway = async () => {
+    if (!invoice) return;
+    setGatewayLoading(true);
+    setError(null);
+    setSuccessMsg(null);
+    try {
+      const res = await fetch("/api/payments/gateway/create", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ invoice_id: invoice.id, choice: payChoice }),
+      });
+      const json = await res.json();
+      if (!res.ok) {
+        setError(json.error || "Gagal memulai sesi Payment Gateway.");
+        return;
+      }
+      if (json.mode === "midtrans" && json.redirect_url) {
+        window.open(json.redirect_url, "_blank", "noopener,noreferrer");
+        setSuccessMsg(
+          `Sesi Midtrans Snap dibuat (${json.order_id}). Selesaikan pembayaran di jendela Midtrans lalu muat ulang halaman.`
+        );
+        return;
+      }
+      setGatewaySession({
+        order_id: json.order_id,
+        amount: json.amount,
+        invoice_number: json.invoice_number,
+        channels: json.channels || [],
+      });
+    } catch {
+      setError("Gagal terhubung ke server Payment Gateway.");
+    } finally {
+      setGatewayLoading(false);
+    }
+  };
+
+  const handleConfirmGateway = async () => {
+    if (!invoice || !gatewaySession) return;
+    setGatewayConfirming(true);
+    setError(null);
+    try {
+      const res = await fetch("/api/payments/gateway/confirm", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          invoice_id: invoice.id,
+          order_id: gatewaySession.order_id,
+          choice: payChoice,
+          channel: gatewayChannel,
+        }),
+      });
+      const json = await res.json();
+      if (!res.ok) {
+        if (json.code === "23P01") {
+          setGatewaySession(null);
+          setError(json.error);
+          openChangeTableModal();
+          return;
+        }
+        setError(json.error || "Konfirmasi pembayaran gateway gagal.");
+        return;
+      }
+      setGatewaySession(null);
+      setSuccessMsg(
+        `Pembayaran via Payment Gateway (${gatewaySession.order_id}) berhasil! Meja terkunci dan reservasi otomatis Dikonfirmasi.`
+      );
+      await loadAll();
+    } catch {
+      setError("Gagal mengonfirmasi pembayaran Payment Gateway.");
+    } finally {
+      setGatewayConfirming(false);
     }
   };
 
@@ -543,7 +632,46 @@ function ReservationDetailContent() {
 
           <div className="p-4 rounded-xl bg-amber-500/10 border border-amber-500/20 text-xs text-amber-200">
             <strong className="block mb-1">Status: Belum Terkunci</strong>
-            Meja Anda saat ini berstatus draft dan belum terkunci. Meja akan terkunci secara otomatis setelah Anda mengunggah bukti pembayaran di bawah ini.
+            Meja Anda saat ini berstatus draft dan belum terkunci. Gunakan <strong>Payment Gateway (Instan & Otomatis)</strong> untuk konfirmasi seketika, atau unggah bukti transfer manual untuk verifikasi staf.
+          </div>
+
+          {/* Switcher Mode Pembayaran */}
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <button
+              type="button"
+              onClick={() => setPaymentMode("gateway")}
+              className={`p-3.5 rounded-xl border text-left transition flex items-center gap-3 ${
+                paymentMode === "gateway"
+                  ? "bg-emerald-500/15 border-emerald-400 text-emerald-200 font-semibold"
+                  : "bg-obsidian-900 border-white/10 text-lumiere-muted hover:text-lumiere-cream"
+              }`}
+            >
+              <ShieldCheck className="w-5 h-5 text-emerald-400 shrink-0" />
+              <div>
+                <div className="text-xs font-bold">Payment Gateway (Otomatis)</div>
+                <div className="text-[10px] opacity-80 font-light">
+                  QRIS, Virtual Account, GoPay, Kartu · Konfirmasi Instan
+                </div>
+              </div>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => setPaymentMode("manual")}
+              className={`p-3.5 rounded-xl border text-left transition flex items-center gap-3 ${
+                paymentMode === "manual"
+                  ? "bg-lumiere-gold/15 border-lumiere-gold text-lumiere-gold font-semibold"
+                  : "bg-obsidian-900 border-white/10 text-lumiere-muted hover:text-lumiere-cream"
+              }`}
+            >
+              <Upload className="w-5 h-5 text-lumiere-gold shrink-0" />
+              <div>
+                <div className="text-xs font-bold">Transfer Manual & Upload Bukti</div>
+                <div className="text-[10px] opacity-80 font-light">
+                  Verifikasi manual oleh staf reservasi
+                </div>
+              </div>
+            </button>
           </div>
 
           <form onSubmit={handleSubmitPayment} className="space-y-6">
@@ -595,6 +723,36 @@ function ReservationDetailContent() {
               </div>
             </div>
 
+            {paymentMode === "gateway" ? (
+              <div className="p-5 rounded-2xl bg-obsidian-900 border border-emerald-500/30 space-y-4">
+                <div className="flex items-start justify-between gap-3">
+                  <div>
+                    <div className="text-xs font-serif font-bold uppercase tracking-wider text-emerald-400">
+                      Midtrans Snap / Payment Gateway
+                    </div>
+                    <p className="text-xs text-lumiere-muted mt-1">
+                      Pembayaran diproses otomatis melalui kanal QRIS Dinamis, Virtual Account (BCA/Mandiri), E-Wallet, atau Kartu. Status reservasi langsung berubah menjadi <strong className="text-lumiere-cream">Dikonfirmasi</strong>.
+                    </p>
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  disabled={gatewayLoading}
+                  onClick={handleStartGateway}
+                  className="btn-primary w-full py-3.5 text-sm font-serif tracking-wide shadow-xl shadow-lumiere-gold/20"
+                >
+                  <ShieldCheck className="w-4 h-4" />
+                  {gatewayLoading
+                    ? "Menyiapkan Payment Gateway..."
+                    : `Bayar Instan via Payment Gateway (${formatIDR(
+                        payChoice === "dp_50"
+                          ? invoice.dp_amount
+                          : invoice.total_amount
+                      )})`}
+                </button>
+              </div>
+            ) : (
+              <>
             {/* Pilihan Metode Transfer vs QRIS */}
             <div className="space-y-2">
               <label className="text-xs font-serif font-bold uppercase tracking-wider text-lumiere-gold block">
@@ -734,6 +892,8 @@ function ReservationDetailContent() {
                       : invoice.total_amount
                   )}) & Kunci Meja`}
             </button>
+              </>
+            )}
           </form>
         </div>
       )}
@@ -871,6 +1031,12 @@ function ReservationDetailContent() {
                   <span>Pajak Restoran</span>
                   <span>{formatIDR(invoice.tax_amount)}</span>
                 </div>
+                {Number(invoice.vip_service_fee || 0) > 0 && (
+                  <div className="flex justify-between text-amber-300">
+                    <span>Biaya Layanan Kursi VIP</span>
+                    <span>{formatIDR(Number(invoice.vip_service_fee))}</span>
+                  </div>
+                )}
                 <div className="flex justify-between text-sm font-bold text-lumiere-cream pt-1 border-t border-white/10">
                   <span>Total Tagihan</span>
                   <span className="text-lumiere-gold">
@@ -1042,6 +1208,110 @@ function ReservationDetailContent() {
                 className="btn-primary text-xs px-4 py-2"
               >
                 {changingTables ? "Menyimpan..." : "Simpan Pilihan Meja"}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* PAYMENT GATEWAY CHECKOUT MODAL (SANDBOX / MIDTRANS SIMULATOR) */}
+      {gatewaySession && (
+        <div className="fixed inset-0 z-50 bg-black/80 backdrop-blur-sm flex items-center justify-center p-4">
+          <div className="glass-card max-w-md w-full p-6 space-y-5 border-emerald-500/40 shadow-2xl">
+            <div className="flex items-start justify-between gap-3 border-b border-white/10 pb-4">
+              <div>
+                <span className="px-2 py-0.5 rounded text-[10px] font-bold uppercase tracking-wider bg-emerald-500/20 text-emerald-300 border border-emerald-500/30">
+                  Lumière Payment Gateway
+                </span>
+                <h3 className="font-serif text-lg font-bold text-lumiere-cream mt-1.5">
+                  Selesaikan Pembayaran
+                </h3>
+                <p className="text-[11px] font-mono text-lumiere-muted mt-0.5">
+                  Order ID: {gatewaySession.order_id}
+                </p>
+              </div>
+              <div className="text-right">
+                <span className="text-[10px] text-lumiere-muted block">Total Bayar</span>
+                <span className="font-serif text-lg font-bold text-lumiere-gold">
+                  {formatIDR(gatewaySession.amount)}
+                </span>
+              </div>
+            </div>
+
+            <div className="space-y-2">
+              <label className="text-xs font-semibold uppercase tracking-wider text-lumiere-muted block">
+                Pilih Kanal Pembayaran
+              </label>
+              <div className="space-y-2 max-h-56 overflow-y-auto pr-1">
+                {gatewaySession.channels.map((ch) => (
+                  <button
+                    key={ch.id}
+                    type="button"
+                    onClick={() =>
+                      setGatewayChannel(
+                        ch.id as
+                          | "qris"
+                          | "gopay"
+                          | "va_bca"
+                          | "va_mandiri"
+                          | "credit_card"
+                      )
+                    }
+                    className={`w-full p-3 rounded-xl border text-left transition flex items-center justify-between ${
+                      gatewayChannel === ch.id
+                        ? "bg-emerald-500/15 border-emerald-400 text-lumiere-cream"
+                        : "bg-obsidian-900 border-white/10 text-lumiere-muted hover:border-white/25"
+                    }`}
+                  >
+                    <div>
+                      <div className="text-xs font-semibold text-lumiere-cream">
+                        {ch.label}
+                      </div>
+                      <div className="text-[10px] text-lumiere-muted">{ch.group}</div>
+                    </div>
+                    <span
+                      className={`w-4 h-4 rounded-full border flex items-center justify-center ${
+                        gatewayChannel === ch.id
+                          ? "border-emerald-400 bg-emerald-400 text-obsidian-950"
+                          : "border-white/25"
+                      }`}
+                    >
+                      {gatewayChannel === ch.id && <Check className="w-3 h-3" />}
+                    </span>
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            {(gatewayChannel === "va_bca" || gatewayChannel === "va_mandiri") && (
+              <div className="p-3 rounded-xl bg-obsidian-900 border border-white/10 text-xs space-y-1">
+                <span className="text-lumiere-muted block">Nomor Virtual Account:</span>
+                <span className="font-mono text-sm font-bold text-lumiere-gold tracking-wider">
+                  {gatewayChannel === "va_bca" ? "88010" : "89020"}
+                  {gatewaySession.order_id.replace(/\D/g, "").slice(-10)}
+                </span>
+              </div>
+            )}
+
+            <div className="flex items-center justify-end gap-3 pt-2 border-t border-white/10">
+              <button
+                type="button"
+                disabled={gatewayConfirming}
+                onClick={() => setGatewaySession(null)}
+                className="btn-secondary text-xs"
+              >
+                Tutup
+              </button>
+              <button
+                type="button"
+                disabled={gatewayConfirming}
+                onClick={handleConfirmGateway}
+                className="btn-primary text-xs px-5 py-2.5"
+              >
+                <ShieldCheck className="w-4 h-4" />
+                {gatewayConfirming
+                  ? "Memproses Webhook..."
+                  : "Bayar & Konfirmasi Otomatis"}
               </button>
             </div>
           </div>
