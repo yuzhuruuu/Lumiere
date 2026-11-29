@@ -2,7 +2,6 @@
 
 import React, { useState } from "react";
 import type { DiningTable } from "@/types/database";
-import { evaluateSeatSelection } from "@/lib/utils/availability";
 import {
   calculateVipServiceFee,
   DEFAULT_VIP_SERVICE_FEE,
@@ -15,20 +14,22 @@ import {
   AlertTriangle,
   Sparkles,
   Wine,
-  Coffee,
   Info,
   Layers,
   LayoutGrid,
   Compass,
+  X,
 } from "lucide-react";
 
 interface RestaurantFloorPlanProps {
   tables: DiningTable[];
+  /** @deprecated gunakan selectedTableId untuk single-select */
   selectedTableIds?: number[];
   selectedTableId?: number | null;
   occupiedTableIds: number[];
   guestCount: number;
   vipFeePerTable?: number;
+  /** @deprecated gunakan onSelectTable untuk single-select */
   onToggleTable?: (tableId: number) => void;
   onSelectTable?: (tableId: number) => void;
   onContinue?: () => void;
@@ -37,7 +38,7 @@ interface RestaurantFloorPlanProps {
 export default function RestaurantFloorPlan({
   tables,
   selectedTableIds,
-  selectedTableId,
+  selectedTableId: selectedTableIdProp,
   occupiedTableIds,
   guestCount,
   vipFeePerTable = DEFAULT_VIP_SERVICE_FEE,
@@ -48,18 +49,57 @@ export default function RestaurantFloorPlan({
   const [activeAreaFilter, setActiveAreaFilter] = useState<string>("ALL");
   const [viewMode, setViewMode] = useState<"floorplan" | "grid">("floorplan");
 
-  const currentSelectedIds =
-    selectedTableIds !== undefined
-      ? selectedTableIds
-      : selectedTableId
-      ? [selectedTableId]
-      : [];
+  // Normalize: single-select mode takes priority; fallback to legacy multi-select
+  const isSingleSelectMode = !selectedTableIds && onSelectTable !== undefined;
+  const currentSelectedId: number | null = isSingleSelectMode
+    ? (selectedTableIdProp ?? null)
+    : null;
+  const currentSelectedIds: number[] = isSingleSelectMode
+    ? (currentSelectedId !== null ? [currentSelectedId] : [])
+    : (selectedTableIds ?? (selectedTableIdProp ? [selectedTableIdProp] : []));
+
+  /**
+   * Per-table disabled logic (single-select mode):
+   * - occupied: sudah dipesan orang lain
+   * - insufficient: kapasitas < guestCount  → tetap tampil tapi disable
+   * - blocked: sudah ada meja lain yang dipilih
+   */
+  const getTableState = (tbl: DiningTable): {
+    isSelected: boolean;
+    isOccupied: boolean;
+    isInsufficient: boolean;
+    isBlocked: boolean;
+    isSuggested: boolean;
+    disabled: boolean;
+  } => {
+    const isOccupied = occupiedTableIds.includes(tbl.id);
+    const isSelected = currentSelectedIds.includes(tbl.id);
+    const isInsufficient = tbl.capacity < guestCount;
+    // Blocked: ada meja lain yang sudah dipilih (hanya di single-select mode)
+    const isBlocked =
+      isSingleSelectMode &&
+      currentSelectedId !== null &&
+      currentSelectedId !== tbl.id;
+    // Suggested: kapasitas cukup, paling kecil yang masih >= guestCount (highlight)
+    const isSuggested =
+      isSingleSelectMode &&
+      !isOccupied &&
+      !isInsufficient &&
+      tbl.capacity === Math.min(
+        ...tables
+          .filter((t) => !occupiedTableIds.includes(t.id) && t.capacity >= guestCount)
+          .map((t) => t.capacity),
+        Infinity
+      );
+    const disabled = isOccupied || isInsufficient || isBlocked;
+    return { isSelected, isOccupied, isInsufficient, isBlocked, isSuggested, disabled };
+  };
 
   const handleTableClick = (tableId: number) => {
-    if (onToggleTable) {
-      onToggleTable(tableId);
-    } else if (onSelectTable) {
+    if (onSelectTable) {
       onSelectTable(tableId);
+    } else if (onToggleTable) {
+      onToggleTable(tableId);
     }
   };
 
@@ -69,18 +109,13 @@ export default function RestaurantFloorPlan({
   );
 
   const selectedTables = tables.filter((t) => currentSelectedIds.includes(t.id));
-  const seatEval = evaluateSeatSelection({
-    guestCount,
-    tables,
-    selectedTableIds: currentSelectedIds,
-    occupiedTableIds,
-  });
-  const totalCapacity = seatEval.totalSelectedCapacity;
-  const capacityMet = seatEval.valid;
+  // Single-select: kapasitas terpenuhi jika meja yang dipilih >= guestCount
+  // Multi-select (legacy): kapasitas gabungan >= guestCount
+  const totalCapacity = selectedTables.reduce((s, t) => s + t.capacity, 0);
+  const capacityMet = isSingleSelectMode
+    ? (currentSelectedId !== null && (tables.find((t) => t.id === currentSelectedId)?.capacity ?? 0) >= guestCount)
+    : totalCapacity >= guestCount;
   const vipServiceFee = calculateVipServiceFee(selectedTables, vipFeePerTable);
-
-  // Pelanggan dapat memesan lebih dari 1 meja sekaligus.
-  // Kapasitas gabungan meja harus mencukupi jumlah tamu.
 
   // Classification by area
   const vipTables = tables.filter(
@@ -106,9 +141,9 @@ export default function RestaurantFloorPlan({
 
   return (
     <div className="space-y-6">
-      {/* HEADER CONTROL & LEGEND (Cinema Style Multi-Selection) */}
+      {/* HEADER CONTROL & LEGEND */}
       <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4 p-4 rounded-2xl bg-obsidian-900/80 border border-white/10 backdrop-blur-md">
-        {/* Cinema Legend */}
+        {/* Legend */}
         <div className="flex flex-wrap items-center gap-3 sm:gap-4 text-xs">
           <span className="text-lumiere-muted font-medium flex items-center gap-1.5 mr-1 font-serif">
             <Compass className="w-3.5 h-3.5 text-lumiere-gold" />
@@ -119,10 +154,20 @@ export default function RestaurantFloorPlan({
             <span className="w-3.5 h-3.5 rounded-md bg-obsidian-800 border border-white/30 inline-block shadow-sm" />
             <span className="text-lumiere-cream">Available</span>
           </div>
+          {/* Suggested */}
+          <div className="flex items-center gap-1.5">
+            <span className="w-3.5 h-3.5 rounded-md bg-emerald-500/30 border border-emerald-400 inline-block shadow-sm" />
+            <span className="text-emerald-300">Recommended</span>
+          </div>
           {/* Selected */}
           <div className="flex items-center gap-1.5">
             <span className="w-3.5 h-3.5 rounded-md bg-lumiere-gold border border-amber-300 inline-block shadow-sm shadow-lumiere-gold/50" />
             <span className="text-lumiere-gold font-semibold">Selected</span>
+          </div>
+          {/* Insufficient */}
+          <div className="flex items-center gap-1.5">
+            <span className="w-3.5 h-3.5 rounded-md bg-amber-950/60 border border-amber-700/60 inline-block" />
+            <span className="text-amber-400">Too Small</span>
           </div>
           {/* Reserved */}
           <div className="flex items-center gap-1.5">
@@ -276,17 +321,23 @@ export default function RestaurantFloorPlan({
 
                 {/* Meja 2 Pax Deretan Jendela */}
                 <div className="grid grid-cols-2 gap-y-6 gap-x-3 py-4 pl-3">
-                  {indoorCoupleTables.map((tbl) => (
+                  {indoorCoupleTables.map((tbl) => {
+                    const ts = getTableState(tbl);
+                    return (
                     <div key={tbl.id} className="flex flex-col items-center">
                       <TableItem
                         table={tbl}
-                        isSelected={currentSelectedIds.includes(tbl.id)}
-                        isOccupied={occupiedTableIds.includes(tbl.id)}
-                        onSelect={() => handleTableClick(tbl.id)}
+                        isSelected={ts.isSelected}
+                        isOccupied={ts.isOccupied}
+                        isInsufficient={ts.isInsufficient}
+                        isBlocked={ts.isBlocked}
+                        isSuggested={ts.isSuggested}
+                        onSelect={() => !ts.disabled && handleTableClick(tbl.id)}
                       />
                       <span className="text-[9px] text-[#C8A96A] font-serif mt-1">Window Seat</span>
                     </div>
-                  ))}
+                    );
+                  })}
                 </div>
 
                 <div className="pl-3 pt-2 border-t border-[#C8A96A]/15 text-center">
@@ -315,17 +366,23 @@ export default function RestaurantFloorPlan({
 
                   {/* Meja Keluarga 4 Pax di Aula Tengah (T07 - T12) */}
                   <div className="grid grid-cols-3 gap-y-7 gap-x-4 py-6">
-                    {indoorFamilyTables.map((tbl) => (
+                    {indoorFamilyTables.map((tbl) => {
+                      const ts = getTableState(tbl);
+                      return (
                       <div key={tbl.id} className="flex flex-col items-center">
                         <TableItem
                           table={tbl}
-                          isSelected={currentSelectedIds.includes(tbl.id)}
-                          isOccupied={occupiedTableIds.includes(tbl.id)}
-                          onSelect={() => handleTableClick(tbl.id)}
+                          isSelected={ts.isSelected}
+                          isOccupied={ts.isOccupied}
+                          isInsufficient={ts.isInsufficient}
+                          isBlocked={ts.isBlocked}
+                          isSuggested={ts.isSuggested}
+                          onSelect={() => !ts.disabled && handleTableClick(tbl.id)}
                         />
                         <span className="text-[9px] text-[#A2B8AF] font-serif mt-1">Center Court</span>
                       </div>
-                    ))}
+                      );
+                    })}
                   </div>
                 </div>
 
@@ -374,19 +431,25 @@ export default function RestaurantFloorPlan({
               vipTables.length > 0 && (
                 <div className="p-5 bg-gradient-to-b from-[#06201A] to-[#041612] border-b-2 border-[#C8A96A]/30">
                   <div className="grid grid-cols-1 md:grid-cols-3 gap-6 items-center">
-                    {vipTables.map((tbl) => (
+                    {vipTables.map((tbl) => {
+                      const ts = getTableState(tbl);
+                      return (
                       <div key={tbl.id} className="p-3.5 rounded-2xl bg-[#07241E]/80 border border-[#C8A96A]/30 flex flex-col items-center shadow-md">
                         <TableItem
                           table={tbl}
-                          isSelected={currentSelectedIds.includes(tbl.id)}
-                          isOccupied={occupiedTableIds.includes(tbl.id)}
-                          onSelect={() => handleTableClick(tbl.id)}
+                          isSelected={ts.isSelected}
+                          isOccupied={ts.isOccupied}
+                          isInsufficient={ts.isInsufficient}
+                          isBlocked={ts.isBlocked}
+                          isSuggested={ts.isSuggested}
+                          onSelect={() => !ts.disabled && handleTableClick(tbl.id)}
                         />
                         <span className="text-[9.5px] text-[#C8A96A] font-serif font-semibold mt-2">
                           Private Suite · 10 Guests
                         </span>
                       </div>
-                    ))}
+                      );
+                    })}
                   </div>
                 </div>
               )}
@@ -410,17 +473,23 @@ export default function RestaurantFloorPlan({
                   </div>
 
                   <div className="flex flex-wrap items-center justify-around gap-6 py-2">
-                    {outdoorTables.map((tbl) => (
+                    {outdoorTables.map((tbl) => {
+                      const ts = getTableState(tbl);
+                      return (
                       <div key={tbl.id} className="flex flex-col items-center">
                         <TableItem
                           table={tbl}
-                          isSelected={currentSelectedIds.includes(tbl.id)}
-                          isOccupied={occupiedTableIds.includes(tbl.id)}
-                          onSelect={() => handleTableClick(tbl.id)}
+                          isSelected={ts.isSelected}
+                          isOccupied={ts.isOccupied}
+                          isInsufficient={ts.isInsufficient}
+                          isBlocked={ts.isBlocked}
+                          isSuggested={ts.isSuggested}
+                          onSelect={() => !ts.disabled && handleTableClick(tbl.id)}
                         />
                         <span className="text-[9px] text-emerald-400 font-serif mt-1">Outdoor Garden</span>
                       </div>
-                    ))}
+                      );
+                    })}
                   </div>
                 </div>
               )}
@@ -432,20 +501,25 @@ export default function RestaurantFloorPlan({
           {tables
             .filter((t) => activeAreaFilter === "ALL" || t.area === activeAreaFilter)
             .map((tbl) => {
-              const isOccupied = occupiedTableIds.includes(tbl.id);
-              const isSelected = currentSelectedIds.includes(tbl.id);
+              const ts = getTableState(tbl);
 
               return (
                 <button
                   key={tbl.id}
                   type="button"
-                  disabled={isOccupied}
-                  onClick={() => handleTableClick(tbl.id)}
+                  disabled={ts.disabled}
+                  onClick={() => !ts.disabled && handleTableClick(tbl.id)}
                   className={`p-4 rounded-2xl border text-left transition relative flex flex-col justify-between ${
-                    isSelected
+                    ts.isSelected
                       ? "bg-lumiere-gold text-obsidian-950 border-amber-300 shadow-xl shadow-lumiere-gold/30 scale-[1.02]"
-                      : isOccupied
+                      : ts.isOccupied
                       ? "bg-rose-950/20 border-rose-900/40 text-rose-400 opacity-60 cursor-not-allowed"
+                      : ts.isInsufficient
+                      ? "bg-amber-950/20 border-amber-800/40 text-amber-400 opacity-70 cursor-not-allowed"
+                      : ts.isBlocked
+                      ? "bg-obsidian-900/40 border-white/5 text-lumiere-muted opacity-40 cursor-not-allowed"
+                      : ts.isSuggested
+                      ? "bg-emerald-900/30 border-emerald-500/50 text-lumiere-cream hover:border-emerald-400"
                       : "bg-obsidian-900/90 border-white/10 text-lumiere-cream hover:border-lumiere-gold/50"
                   }`}
                 >
@@ -453,7 +527,7 @@ export default function RestaurantFloorPlan({
                     <span className="font-serif font-bold text-lg">{tbl.code}</span>
                     <span
                       className={`text-[10px] px-2 py-0.5 rounded-full font-serif ${
-                        isSelected
+                        ts.isSelected
                           ? "bg-obsidian-950 text-lumiere-gold"
                           : "bg-white/10 text-lumiere-muted"
                       }`}
@@ -466,10 +540,16 @@ export default function RestaurantFloorPlan({
                     <span>Max. {tbl.capacity} guests</span>
                   </div>
                   <div className="mt-2 text-[11px] font-medium">
-                    {isOccupied ? (
+                    {ts.isOccupied ? (
                       <span className="text-rose-400">Reserved</span>
-                    ) : isSelected ? (
-                      <span className="text-obsidian-950 font-bold">Selected</span>
+                    ) : ts.isInsufficient ? (
+                      <span className="text-amber-400">Kapasitas Kurang</span>
+                    ) : ts.isBlocked ? (
+                      <span className="text-lumiere-muted">Tidak Tersedia</span>
+                    ) : ts.isSelected ? (
+                      <span className="text-obsidian-950 font-bold">Selected ✓</span>
+                    ) : ts.isSuggested ? (
+                      <span className="text-emerald-400 font-semibold">★ Cocok untuk {guestCount} tamu</span>
                     ) : (
                       <span className="text-emerald-400">Available</span>
                     )}
@@ -480,7 +560,7 @@ export default function RestaurantFloorPlan({
         </div>
       )}
 
-      {/* CINEMA-STYLE MULTI-TABLE SELECTION SUMMARY BAR */}
+      {/* SELECTION SUMMARY BAR */}
       {selectedTables.length > 0 ? (
         <div className="p-4 sm:p-5 rounded-2xl bg-gradient-to-r from-obsidian-900 via-obsidian-850 to-obsidian-900 border border-lumiere-gold/40 shadow-xl shadow-lumiere-gold/10 flex flex-col sm:flex-row items-center justify-between gap-4">
           <div className="flex items-center gap-4 w-full sm:w-auto">
@@ -497,26 +577,18 @@ export default function RestaurantFloorPlan({
             <div>
               <div className="flex flex-wrap items-center gap-2">
                 <span className="text-sm font-bold text-lumiere-cream">
-                  {selectedTables.length > 1
-                    ? `Meja Terpilih (${selectedTables.length} Meja): ${selectedTables.map((t) => t.code).join(", ")}`
-                    : `Meja Terpilih: ${selectedTables.map((t) => t.code).join(", ")}`}
+                  Meja Terpilih: {selectedTables.map((t) => t.code).join(", ")}
                 </span>
-                {seatEval.status === "valid" && (
+                {capacityMet && (
                   <span className="px-2 py-0.5 rounded text-[10px] font-medium bg-emerald-500/20 text-emerald-300 border border-emerald-500/30 flex items-center gap-1">
                     <Check className="w-3 h-3" />
                     Kapasitas Terpenuhi ({totalCapacity} Kursi)
                   </span>
                 )}
-                {seatEval.status === "insufficient_selected_seats" && (
+                {!capacityMet && currentSelectedId !== null && (
                   <span className="px-2 py-0.5 rounded text-[10px] font-medium bg-amber-500/20 text-amber-300 border border-amber-500/30 flex items-center gap-1">
                     <AlertTriangle className="w-3 h-3" />
-                    Kurang {seatEval.remainingSeatsNeeded} Kursi Lagi
-                  </span>
-                )}
-                {seatEval.status === "excessive_tables" && (
-                  <span className="px-2 py-0.5 rounded text-[10px] font-medium bg-rose-500/20 text-rose-300 border border-rose-500/30 flex items-center gap-1">
-                    <AlertTriangle className="w-3 h-3" />
-                    {seatEval.message}
+                    Kapasitas Kurang untuk {guestCount} Tamu
                   </span>
                 )}
                 {vipServiceFee > 0 && (
@@ -525,20 +597,18 @@ export default function RestaurantFloorPlan({
                     Biaya Layanan VIP: +{formatIDR(vipServiceFee)}
                   </span>
                 )}
-                {selectedTables.length > 1 && (
-                  <span className="px-2 py-0.5 rounded text-[10px] font-medium bg-lumiere-gold/20 text-lumiere-gold border border-lumiere-gold/40 flex items-center gap-1">
-                    <Sparkles className="w-3 h-3" />
-                    Multi-Meja
-                  </span>
-                )}
               </div>
               <p className="text-xs text-lumiere-muted mt-0.5">
-                Kapasitas Gabungan: <strong className="text-lumiere-cream">{totalCapacity} Kursi</strong> · Jumlah Tamu:{" "}
+                Kapasitas Meja: <strong className="text-lumiere-cream">{totalCapacity} Kursi</strong> · Jumlah Tamu:{" "}
                 <strong className="text-lumiere-cream">{guestCount} Orang</strong>
-                {selectedTables.length > 1 && (
-                  <span className="text-[11px] text-lumiere-gold/90 ml-2 font-medium">
-                    (Anda memesan {selectedTables.length} meja untuk digabungkan)
-                  </span>
+                {isSingleSelectMode && (
+                  <button
+                    type="button"
+                    onClick={() => onSelectTable && currentSelectedId !== null && onSelectTable(currentSelectedId)}
+                    className="ml-2 text-[11px] text-rose-400/70 hover:text-rose-400 underline underline-offset-2 transition"
+                  >
+                    <X className="w-3 h-3 inline" /> Batal pilih
+                  </button>
                 )}
               </p>
             </div>
@@ -555,7 +625,7 @@ export default function RestaurantFloorPlan({
                   : ""
               }`}
             >
-              Lanjut Pilih Menu ({selectedTables.length} Meja)
+              Lanjut Pilih Menu
             </button>
           )}
         </div>
@@ -563,7 +633,8 @@ export default function RestaurantFloorPlan({
         <div className="p-4 rounded-2xl bg-obsidian-900/60 border border-white/10 text-center text-xs text-lumiere-muted flex items-center justify-center gap-2">
           <Info className="w-4 h-4 text-lumiere-gold" />
           <span>
-            Klik pada meja yang tersedia di denah. Anda dapat memilih lebih dari 1 meja jika membutuhkan kapasitas lebih besar.
+            Klik meja yang tersedia di denah. Pilih 1 meja sesuai jumlah tamu ({guestCount} orang).
+            {" "}Meja berwarna hijau adalah rekomendasi terbaik.
           </span>
         </div>
       )}
@@ -665,20 +736,28 @@ function TableItem({
   table,
   isSelected,
   isOccupied,
+  isInsufficient = false,
+  isBlocked = false,
+  isSuggested = false,
   onSelect,
 }: {
   table: DiningTable;
   isSelected: boolean;
   isOccupied: boolean;
+  isInsufficient?: boolean;
+  isBlocked?: boolean;
+  isSuggested?: boolean;
   onSelect: () => void;
 }) {
-  const disabled = isOccupied;
+  const disabled = isOccupied || isInsufficient || isBlocked;
 
   // Warna status kursi mewah (Kursi makan berlapis kain velvet)
   const chairColor = isSelected
     ? "bg-[#D6B87B] border-[#F7F6F1] shadow-md shadow-[#C8A96A]/40"
     : disabled
     ? "bg-[#1E2E2A]/40 border-white/5 opacity-40"
+    : isSuggested
+    ? "bg-emerald-800/60 border-emerald-500/50 shadow-sm"
     : "bg-[#123830] border-[#C8A96A]/30 group-hover:bg-[#1A4D42] group-hover:border-[#C8A96A]/60 shadow-sm";
 
   // Meja kayu mahoni / marmer Italia elegan dengan taplak
@@ -686,6 +765,12 @@ function TableItem({
     ? "bg-gradient-to-br from-[#E2C78A] via-[#C8A96A] to-[#A38345] text-[#071F1A] font-bold shadow-[0_10px_25px_rgba(200,169,106,0.4)] ring-2 ring-[#F7F6F1] scale-[1.03]"
     : isOccupied
     ? "bg-[#1C1617]/90 border-rose-900/40 text-rose-400/70 opacity-60 cursor-not-allowed"
+    : isInsufficient
+    ? "bg-[#1C1409]/90 border-amber-900/40 text-amber-500/70 opacity-70 cursor-not-allowed"
+    : isBlocked
+    ? "bg-[#111]/90 border-white/10 text-lumiere-muted/40 opacity-40 cursor-not-allowed"
+    : isSuggested
+    ? "bg-gradient-to-br from-emerald-900/80 to-emerald-950 border-emerald-500/50 text-emerald-100 hover:border-emerald-400 hover:shadow-[0_8px_20px_rgba(52,211,153,0.2)] hover:scale-[1.03]"
     : "bg-gradient-to-br from-[#163830] to-[#0A221C] border-[#C8A96A]/35 text-[#F7F6F1] hover:border-[#C8A96A] hover:shadow-[0_8px_20px_rgba(200,169,106,0.2)] hover:scale-[1.03]";
 
   // Render kursi & meja berdasarkan kapasitas
@@ -840,8 +925,8 @@ function TableItem({
     );
   };
 
-  const tooltipText = `Table ${table.code} (${table.area || "Indoor"}) · Capacity: ${table.capacity} Guests${
-    isOccupied ? " · Reserved" : " · Click to toggle"
+  const tooltipText = `Table ${table.code} (${table.area || "Indoor"}) · Kapasitas: ${table.capacity} Tamu${
+    isOccupied ? " · Sudah Dipesan" : isInsufficient ? " · Kapasitas Kurang" : isBlocked ? " · Sudah Ada Meja Lain Dipilih" : isSuggested ? " · ★ Rekomendasi" : " · Klik untuk pilih"
   }`;
 
   return (
@@ -856,14 +941,28 @@ function TableItem({
     >
       {renderChairs()}
 
+      {/* Badge: Occupied */}
       {isOccupied && (
         <span className="absolute -top-1 -right-1 w-4 h-4 rounded-full bg-rose-600 text-white flex items-center justify-center text-[9px] shadow-sm">
           <Lock className="w-2.5 h-2.5" />
         </span>
       )}
+      {/* Badge: Insufficient capacity */}
+      {!isOccupied && isInsufficient && (
+        <span className="absolute -top-1 -right-1 w-4 h-4 rounded-full bg-amber-600 text-white flex items-center justify-center text-[9px] shadow-sm" title={`Kapasitas hanya ${table.capacity}, perlu ${table.capacity + 1}+`}>
+          <AlertTriangle className="w-2.5 h-2.5" />
+        </span>
+      )}
+      {/* Badge: Selected */}
       {isSelected && (
         <span className="absolute -top-1 -right-1 w-4 h-4 rounded-full bg-emerald-500 text-white flex items-center justify-center text-[9px] shadow-sm animate-bounce">
           <Check className="w-2.5 h-2.5 stroke-[3]" />
+        </span>
+      )}
+      {/* Badge: Suggested (not selected, not occupied, not insufficient) */}
+      {!isSelected && !isOccupied && !isInsufficient && !isBlocked && isSuggested && (
+        <span className="absolute -top-1 -left-1 w-4 h-4 rounded-full bg-emerald-500 text-white flex items-center justify-center text-[9px] shadow-sm">
+          <Sparkles className="w-2.5 h-2.5" />
         </span>
       )}
     </button>

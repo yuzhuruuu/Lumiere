@@ -39,10 +39,6 @@ import {
 } from "lucide-react";
 import RestaurantFloorPlan from "@/components/RestaurantFloorPlan";
 import {
-  canAddTable,
-  evaluateSeatSelection,
-} from "@/lib/utils/availability";
-import {
   calculateBill,
   calculateVipServiceFee,
   DEFAULT_VIP_SERVICE_FEE,
@@ -75,10 +71,10 @@ export default function ReservasiPage() {
   const [durationMinutes, setDurationMinutes] = useState(120);
   const [guestCount, setGuestCount] = useState(2);
 
-  // Step 2 Multi-Table State (v0.5 Cinema-style)
+  // Step 2 Single-Select Table State
   const [occupiedTableIds, setOccupiedTableIds] = useState<number[]>([]);
   const [loadingTables, setLoadingTables] = useState(false);
-  const [selectedTableIds, setSelectedTableIds] = useState<number[]>([]);
+  const [selectedTableId, setSelectedTableId] = useState<number | null>(null);
 
   // Step 3 Cart State: menu_item_id -> quantity
   const [cart, setCart] = useState<Record<number, number>>({});
@@ -221,8 +217,8 @@ export default function ReservasiPage() {
       }
 
       setOccupiedTableIds(occ);
-      // Deselect any table that is now occupied
-      setSelectedTableIds((prev) => prev.filter((id) => !occ.includes(id)));
+      // Deselect if currently selected table is now occupied
+      setSelectedTableId((prev) => (prev !== null && occ.includes(prev) ? null : prev));
     } catch {
       setOccupiedTableIds([]);
     } finally {
@@ -232,30 +228,25 @@ export default function ReservasiPage() {
     setStep(2);
   };
 
-  // Selected tables data & capacity calculations (based on kursi)
+  // Selected tables data & capacity calculations (single-select)
   const maxSeats = useMemo(
     () => tables.reduce((sum, t) => sum + t.capacity, 0) || 50,
     [tables]
   );
 
-  const selectedTables = useMemo(
-    () => tables.filter((t) => selectedTableIds.includes(t.id)),
-    [tables, selectedTableIds]
+  const selectedTable = useMemo(
+    () => tables.find((t) => t.id === selectedTableId) ?? null,
+    [tables, selectedTableId]
   );
 
-  const seatEval = useMemo(
-    () =>
-      evaluateSeatSelection({
-        guestCount,
-        tables,
-        selectedTableIds,
-        occupiedTableIds,
-      }),
-    [guestCount, tables, selectedTableIds, occupiedTableIds]
-  );
+  // Alias for RestaurantFloorPlan & submit (always array of 0 or 1 element)
+  const selectedTableIds = selectedTableId !== null ? [selectedTableId] : [];
+  const selectedTables = selectedTable ? [selectedTable] : [];
 
-  const totalSelectedCapacity = seatEval.totalSelectedCapacity;
-  const isCapacityMet = seatEval.valid;
+  // Kapasitas terpenuhi: meja yang dipilih harus punya kapasitas >= guestCount
+  const totalSelectedCapacity = selectedTable?.capacity ?? 0;
+  const isCapacityMet =
+    selectedTableId !== null && totalSelectedCapacity >= guestCount;
 
   // Hitungan subtotal, pajak, biaya layanan VIP, total, dan DP
   const minOrderAmount = Number(restaurant?.min_order_amount ?? 300000);
@@ -267,9 +258,7 @@ export default function ReservasiPage() {
   const vipServiceFee = useMemo(
     () => calculateVipServiceFee(selectedTables, vipFeePerTable),
     [selectedTables, vipFeePerTable]
-  );
-
-  const cartItemsList = useMemo(() => {
+  );  const cartItemsList = useMemo(() => {
     return Object.entries(cart)
       .filter(([, qty]) => qty > 0)
       .map(([idStr, qty]) => {
