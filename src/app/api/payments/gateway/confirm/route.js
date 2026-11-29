@@ -131,18 +131,17 @@ export async function POST(request) {
       )
     }
 
-    // Pembayaran tercatat lebih dulu: reservasi baru dikonfirmasi setelah insert berhasil.
-    if (
-      invoice.reservations.status === 'menunggu_pembayaran' ||
-      invoice.reservations.status === 'menunggu_verifikasi'
-    ) {
-      const { error: rsvErr } = await admin
+    // Pembayaran tercatat lebih dulu. Transisi status harus lewat
+    // menunggu_verifikasi dulu (trigger check_reservation_transition).
+    let currentStatus = invoice.reservations.status
+    if (currentStatus === 'menunggu_pembayaran') {
+      const { error: lockErr } = await admin
         .from('reservations')
-        .update({ status: 'dikonfirmasi', validated_at: new Date().toISOString() })
+        .update({ status: 'menunggu_verifikasi' })
         .eq('id', invoice.reservations.id)
 
-      if (rsvErr) {
-        if (rsvErr.code === '23P01' || rsvErr.message?.includes('no_double_booking')) {
+      if (lockErr) {
+        if (lockErr.code === '23P01' || lockErr.message?.includes('no_double_booking')) {
           return NextResponse.json(
             {
               code: '23P01',
@@ -152,7 +151,25 @@ export async function POST(request) {
           )
         }
         return NextResponse.json(
-          { error: rsvErr.message || 'Gagal mengunci meja reservasi.' },
+          { error: lockErr.message || 'Gagal mengunci meja reservasi.' },
+          { status: 422 }
+        )
+      }
+      currentStatus = 'menunggu_verifikasi'
+    }
+
+    if (currentStatus === 'menunggu_verifikasi') {
+      const { error: confirmErr } = await admin
+        .from('reservations')
+        .update({
+          status: 'dikonfirmasi',
+          validated_at: new Date().toISOString(),
+        })
+        .eq('id', invoice.reservations.id)
+
+      if (confirmErr) {
+        return NextResponse.json(
+          { error: confirmErr.message || 'Gagal mengonfirmasi reservasi.' },
           { status: 422 }
         )
       }
