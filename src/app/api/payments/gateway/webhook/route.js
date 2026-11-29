@@ -102,17 +102,25 @@ export async function POST(request) {
       return NextResponse.json({ error: paymentErr.message || 'Gagal mencatat pembayaran' }, { status: 422 })
     }
 
-    if (
-      invoice.reservations?.status === 'menunggu_pembayaran' ||
-      invoice.reservations?.status === 'menunggu_verifikasi'
-    ) {
-      const { error: reservationErr } = await admin
+    // Transisi harus berurutan: draft -> menunggu_verifikasi -> dikonfirmasi.
+    let currentStatus = invoice.reservations?.status
+    if (currentStatus === 'menunggu_pembayaran') {
+      const { error: lockErr } = await admin
+        .from('reservations')
+        .update({ status: 'menunggu_verifikasi' })
+        .eq('id', invoice.reservation_id)
+      if (lockErr) {
+        return NextResponse.json({ error: lockErr.message || 'Gagal mengunci meja' }, { status: 422 })
+      }
+      currentStatus = 'menunggu_verifikasi'
+    }
+    if (currentStatus === 'menunggu_verifikasi') {
+      const { error: confirmErr } = await admin
         .from('reservations')
         .update({ status: 'dikonfirmasi', validated_at: new Date().toISOString() })
         .eq('id', invoice.reservation_id)
-
-      if (reservationErr) {
-        return NextResponse.json({ error: reservationErr.message || 'Gagal mengunci reservasi' }, { status: 422 })
+      if (confirmErr) {
+        return NextResponse.json({ error: confirmErr.message || 'Gagal mengonfirmasi reservasi' }, { status: 422 })
       }
     }
 

@@ -110,7 +110,7 @@ export default function HomeHeroInteractive({
           {/* Monumental Display Headline */}
           <div className="space-y-3">
             <h1 className="font-serif text-5xl sm:text-6xl lg:text-7xl xl:text-8xl font-bold tracking-tight text-[#F7F6F1] leading-[0.98]">
-              L'Arte della <br />
+              L&apos;Arte della <br />
               <span className="italic font-normal text-[#C8A96A] font-serif inline-block hover:scale-[1.01] transition-transform">
                 Cucina Italiana.
               </span>

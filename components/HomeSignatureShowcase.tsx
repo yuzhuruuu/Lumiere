@@ -57,7 +57,7 @@ export default function HomeSignatureShowcase() {
 
             <div className="absolute -bottom-3 right-2 px-4 py-2 rounded-2xl bg-[#071F1A]/95 border border-[#C8A96A]/35 text-[#E6F0E9] text-xs font-serif shadow-2xl flex items-center gap-2 backdrop-blur-xl">
               <Award className="w-4 h-4 text-[#C8A96A]" />
-              <span>Chef's Signature Wagyu & Truffle Jus</span>
+              <span>Chef&apos;s Signature Wagyu & Truffle Jus</span>
             </div>
           </div>
 

@@ -294,23 +294,10 @@ export default function ReservasiPage() {
     });
   };
 
-  const handleToggleTable = (tableId: number) => {
+  // Single-select: satu meja per reservasi. Klik meja yang sama lagi = batalkan pilihan.
+  const handleSelectTable = (tableId: number) => {
     setError(null);
-    if (selectedTableIds.includes(tableId)) {
-      setSelectedTableIds((prev) => prev.filter((id) => id !== tableId));
-    } else {
-      const check = canAddTable({
-        guestCount,
-        tables,
-        selectedTableIds,
-        candidateTableId: tableId,
-      });
-      if (!check.allowed) {
-        setError(check.reason);
-        return;
-      }
-      setSelectedTableIds((prev) => [...prev, tableId]);
-    }
+    setSelectedTableId((prev) => (prev === tableId ? null : tableId));
   };
 
   const handleSubmitReservation = async () => {
@@ -626,11 +613,11 @@ export default function ReservasiPage() {
 
           <RestaurantFloorPlan
             tables={tables}
-            selectedTableIds={selectedTableIds}
+            selectedTableId={selectedTableId}
             occupiedTableIds={occupiedTableIds}
             guestCount={guestCount}
             vipFeePerTable={vipFeePerTable}
-            onToggleTable={handleToggleTable}
+            onSelectTable={handleSelectTable}
             onContinue={() => {
               if (selectedTableIds.length === 0 || !isCapacityMet) {
                 return;

@@ -139,7 +139,7 @@ export default function RiwayatPage() {
               No reservations found
             </h3>
             <p className="text-xs sm:text-sm text-[#A2B8AF] font-light max-w-sm mx-auto">
-              You haven't made any reservations under this status category yet.
+              You haven&apos;t made any reservations under this status category yet.
             </p>
             <div className="pt-2">
               <Link href="/reservasi" className="btn-primary text-xs px-5 py-2.5">
