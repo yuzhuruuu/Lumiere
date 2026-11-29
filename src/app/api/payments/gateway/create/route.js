@@ -63,8 +63,14 @@ export async function POST(request) {
 
     let amount = 0
     if (choice === 'dp_50') {
-      amount = Number(invoice.dp_amount)
+      amount = Math.max(0, Number(invoice.dp_amount) - paidTotal)
     } else if (choice === 'penuh') {
+      if (paidTotal > 0) {
+        return NextResponse.json(
+          { error: 'Pembayaran penuh hanya tersedia sebelum ada pembayaran yang tercatat.' },
+          { status: 422 }
+        )
+      }
       amount = Number(invoice.total_amount)
     } else {
       amount = remaining

@@ -30,6 +30,9 @@ export async function POST(request) {
     if (txStatus !== 'settlement' && txStatus !== 'capture') {
       return NextResponse.json({ received: true, ignored_status: txStatus })
     }
+    if (txStatus === 'capture' && payload.fraud_status && payload.fraud_status !== 'accept') {
+      return NextResponse.json({ received: true, ignored_status: txStatus, fraud_status: payload.fraud_status })
+    }
 
     const invoiceId = payload.custom_field1
     const choice = payload.custom_field2 || 'dp_50'
@@ -48,24 +51,29 @@ export async function POST(request) {
       return NextResponse.json({ received: true, duplicate: true })
     }
 
-    const { data: invoice } = await admin
+    const { data: invoice, error: invoiceErr } = await admin
       .from('invoices')
-      .select('id, reservation_id, reservations(id, status)')
+      .select('id, reservation_id, total_amount, dp_amount, reservations(id, status)')
       .eq('id', invoiceId)
       .single()
 
-    if (!invoice) {
+    if (invoiceErr || !invoice) {
       return NextResponse.json({ error: 'Invoice tidak ditemukan' }, { status: 404 })
     }
 
-    if (
-      invoice.reservations?.status === 'menunggu_pembayaran' ||
-      invoice.reservations?.status === 'menunggu_verifikasi'
-    ) {
-      await admin
-        .from('reservations')
-        .update({ status: 'dikonfirmasi', validated_at: new Date().toISOString() })
-        .eq('id', invoice.reservation_id)
+    const { data: paidRows } = await admin
+      .from('payments')
+      .select('amount')
+      .eq('invoice_id', invoice.id)
+      .eq('status', 'berhasil')
+
+    const paidTotal = (paidRows || []).reduce((sum, row) => sum + Number(row.amount), 0)
+    const webhookAmount = Number(payload.gross_amount)
+    if (!Number.isFinite(webhookAmount) || webhookAmount <= 0) {
+      return NextResponse.json({ error: 'Nominal webhook tidak valid' }, { status: 400 })
+    }
+    if (paidTotal + webhookAmount > Number(invoice.total_amount)) {
+      return NextResponse.json({ error: 'Pembayaran melebihi sisa tagihan', overpayment: true }, { status: 422 })
     }
 
     const type = choice === 'dp_50' ? 'dp' : choice === 'pelunasan' ? 'pelunasan' : 'penuh'
@@ -76,16 +84,37 @@ export async function POST(request) {
       ? 'kartu_debit'
       : 'transfer'
 
-    await admin.from('payments').insert({
+    const { error: paymentErr } = await admin.from('payments').insert({
       invoice_id: invoice.id,
       type,
+      payment_choice: choice,
       method,
-      amount: Number(payload.gross_amount),
+      amount: webhookAmount,
       status: 'berhasil',
       reference_no: payload.order_id,
       idempotency_key: payload.order_id,
+      gateway_order_id: payload.order_id,
+      gateway_channel: payload.payment_type || null,
       paid_at: new Date().toISOString(),
     })
+
+    if (paymentErr) {
+      return NextResponse.json({ error: paymentErr.message || 'Gagal mencatat pembayaran' }, { status: 422 })
+    }
+
+    if (
+      invoice.reservations?.status === 'menunggu_pembayaran' ||
+      invoice.reservations?.status === 'menunggu_verifikasi'
+    ) {
+      const { error: reservationErr } = await admin
+        .from('reservations')
+        .update({ status: 'dikonfirmasi', validated_at: new Date().toISOString() })
+        .eq('id', invoice.reservation_id)
+
+      if (reservationErr) {
+        return NextResponse.json({ error: reservationErr.message || 'Gagal mengunci reservasi' }, { status: 422 })
+      }
+    }
 
     return NextResponse.json({ received: true, settled: true })
   } catch (err) {

@@ -85,18 +85,53 @@ export async function POST(request) {
     const remaining = Math.max(0, Number(invoice.total_amount) - paidTotal)
 
     let amount = 0
-    if (choice === 'dp_50') amount = Number(invoice.dp_amount)
-    else if (choice === 'penuh') amount = Number(invoice.total_amount)
-    else amount = remaining
+    if (choice === 'dp_50') amount = Math.max(0, Number(invoice.dp_amount) - paidTotal)
+    else if (choice === 'penuh') {
+      if (paidTotal > 0) {
+        return NextResponse.json(
+          { error: 'Pembayaran penuh hanya tersedia sebelum ada pembayaran yang tercatat.' },
+          { status: 422 }
+        )
+      }
+      amount = Number(invoice.total_amount)
+    } else amount = remaining
 
     if (amount <= 0) {
       return NextResponse.json(
-        { error: 'Tagihan sudah lunas.' },
+        { error: 'Tagihan sudah lunas atau pilihan pembayaran tidak lagi tersedia.' },
         { status: 422 }
       )
     }
 
-    // Jika reservation masih menunggu_pembayaran, konfirmasi & kunci meja terlebih dahulu
+    const insertPayload = {
+      invoice_id,
+      type: mapChoiceToType(choice),
+      payment_choice: choice,
+      method: mapChannelToMethod(channel),
+      amount,
+      status: 'berhasil',
+      reference_no: order_id,
+      idempotency_key: order_id,
+      gateway_order_id: order_id,
+      gateway_channel: channel,
+      recorded_by: auth.user.id,
+      paid_at: new Date().toISOString(),
+    }
+
+    const { data: payRow, error: payErr } = await admin
+      .from('payments')
+      .insert(insertPayload)
+      .select('id')
+      .single()
+
+    if (payErr) {
+      return NextResponse.json(
+        { error: payErr.message || 'Gagal mencatat pembayaran gateway.' },
+        { status: 422 }
+      )
+    }
+
+    // Pembayaran tercatat lebih dulu: reservasi baru dikonfirmasi setelah insert berhasil.
     if (
       invoice.reservations.status === 'menunggu_pembayaran' ||
       invoice.reservations.status === 'menunggu_verifikasi'
@@ -121,31 +156,6 @@ export async function POST(request) {
           { status: 422 }
         )
       }
-    }
-
-    const insertPayload = {
-      invoice_id,
-      type: mapChoiceToType(choice),
-      method: mapChannelToMethod(channel),
-      amount,
-      status: 'berhasil',
-      reference_no: order_id,
-      idempotency_key: order_id,
-      recorded_by: auth.user.id,
-      paid_at: new Date().toISOString(),
-    }
-
-    const { data: payRow, error: payErr } = await admin
-      .from('payments')
-      .insert(insertPayload)
-      .select('id')
-      .single()
-
-    if (payErr) {
-      return NextResponse.json(
-        { error: payErr.message || 'Gagal mencatat pembayaran gateway.' },
-        { status: 422 }
-      )
     }
 
     return NextResponse.json({
