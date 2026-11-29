@@ -1,4 +1,4 @@
-﻿export type UserRole = "pelanggan" | "staf" | "admin";
+export type UserRole = "pelanggan" | "staf" | "admin";
 
 export type ReservationStatus =
   | "menunggu_pembayaran"
