@@ -37,17 +37,25 @@ export async function POST(request) {
       .eq('id', invoice_id)
       .single()
 
-    if (invErr || !invoice || !invoice.reservations) {
+    const resObj = Array.isArray(invoice?.reservations)
+      ? invoice.reservations[0]
+      : invoice?.reservations
+
+    if (invErr || !invoice || !resObj) {
       return NextResponse.json({ error: 'Invoice tidak ditemukan' }, { status: 404 })
     }
 
-    if (invoice.reservations.customer_id !== auth.user.id) {
+    if (resObj.customer_id !== auth.user.id) {
       return NextResponse.json({ error: 'Akses ditolak' }, { status: 403 })
     }
 
-    if (invoice.payment_status === 'lunas' || invoice.payment_status === 'dibatalkan') {
+    if (
+      invoice.payment_status === 'lunas' ||
+      invoice.payment_status === 'dibatalkan' ||
+      ['dibatalkan', 'ditolak', 'selesai', 'tidak_hadir'].includes(resObj.status)
+    ) {
       return NextResponse.json(
-        { error: 'Invoice sudah lunas atau dibatalkan.' },
+        { error: 'Invoice sudah lunas atau reservasi telah dibatalkan/selesai.' },
         { status: 422 }
       )
     }
@@ -106,9 +114,9 @@ export async function POST(request) {
             gross_amount: Math.round(amount),
           },
           customer_details: {
-            first_name: invoice.reservations.contact_name,
-            email: invoice.reservations.contact_email,
-            phone: invoice.reservations.contact_phone,
+            first_name: resObj.contact_name,
+            email: resObj.contact_email,
+            phone: resObj.contact_phone,
           },
           custom_field1: invoice.id,
           custom_field2: choice,
@@ -139,8 +147,8 @@ export async function POST(request) {
       order_id: orderId,
       amount: Math.round(amount),
       invoice_number: invoice.invoice_number,
-      reservation_code: invoice.reservations.reservation_code,
-      customer_name: invoice.reservations.contact_name,
+      reservation_code: resObj.reservation_code,
+      customer_name: resObj.contact_name,
       channels: [
         { id: 'qris', label: 'QRIS Dinamis (Instan)', group: 'QRIS / E-Wallet' },
         { id: 'gopay', label: 'GoPay / OVO / ShopeePay', group: 'QRIS / E-Wallet' },

@@ -4,7 +4,6 @@ import React, { useEffect, useState } from "react";
 import { createClient } from "@/lib/supabase/client";
 import {
   formatIDR,
-  getMenuItemImageUrl,
   getStoragePublicUrl,
   translateDbError,
 } from "@/lib/utils";
@@ -64,7 +63,7 @@ export default function AdminMenuPage() {
   const activePreviewUrl = localPreviewUrl
     ? localPreviewUrl
     : editingPhotoPath
-    ? getMenuItemImageUrl(editingPhotoPath, itemName)
+    ? getStoragePublicUrl(editingPhotoPath)
     : null;
 
   const loadData = async () => {
@@ -476,7 +475,7 @@ export default function AdminMenuPage() {
                 <div className="w-24 h-24 rounded-xl bg-obsidian-950 border border-white/10 overflow-hidden shrink-0 flex items-center justify-center">
                   {activePreviewUrl ? (
                     <img
-                      key={activePreviewUrl}
+                      key={`${editingItemId ?? "new"}-${activePreviewUrl}`}
                       src={activePreviewUrl}
                       alt={itemName || "Preview Menu"}
                       onLoad={() => setImageLoadStatus("loaded")}
