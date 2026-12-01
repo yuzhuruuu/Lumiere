@@ -340,7 +340,7 @@ function ReservationDetailContent() {
       setGatewaySession(null);
       setGatewayError(null);
       setSuccessMsg(
-        `Pembayaran via Payment Gateway (${completedOrderId}) berhasil! Meja terkunci dan reservasi otomatis Dikonfirmasi.`
+        `Simulasi pembayaran gateway (${completedOrderId}) berhasil. Meja terkunci dan reservasi otomatis Dikonfirmasi. Ini bukan pembayaran sungguhan.`
       );
       await loadAll();
     } catch (err) {
@@ -671,7 +671,7 @@ function ReservationDetailContent() {
 
           <div className="p-4 rounded-xl bg-amber-500/10 border border-amber-500/20 text-xs text-amber-200">
             <strong className="block mb-1">Status: Belum Terkunci</strong>
-            Meja Anda saat ini berstatus draft dan belum terkunci. Gunakan <strong>Payment Gateway (Instan & Otomatis)</strong> untuk konfirmasi seketika, atau unggah bukti transfer manual untuk verifikasi staf.
+            Meja Anda saat ini berstatus draft dan belum terkunci. Gunakan <strong>Simulasi Payment Gateway (Mode Demo)</strong> untuk mencoba konfirmasi seketika, atau unggah bukti transfer manual untuk verifikasi staf. Jika kunci Midtrans belum diisi, pembayaran gateway adalah simulasi — tidak ada QRIS/VA sungguhan.
           </div>
 
           {/* Switcher Mode Pembayaran */}
@@ -687,9 +687,9 @@ function ReservationDetailContent() {
             >
               <ShieldCheck className="w-5 h-5 text-emerald-400 shrink-0" />
               <div>
-                <div className="text-xs font-bold">Payment Gateway (Otomatis)</div>
+                <div className="text-xs font-bold">Simulasi Payment Gateway (Demo)</div>
                 <div className="text-[10px] opacity-80 font-light">
-                  QRIS, Virtual Account, GoPay, Kartu · Konfirmasi Instan
+                  Kanal QRIS / VA / E-Wallet / Kartu disimulasikan · konfirmasi instan tanpa dana sungguhan
                 </div>
               </div>
             </button>
@@ -767,10 +767,10 @@ function ReservationDetailContent() {
                 <div className="flex items-start justify-between gap-3">
                   <div>
                     <div className="text-xs font-serif font-bold uppercase tracking-wider text-emerald-400">
-                      Midtrans Snap / Payment Gateway
+                      Payment Gateway — Mode Simulasi
                     </div>
                     <p className="text-xs text-lumiere-muted mt-1">
-                      Pembayaran diproses otomatis melalui kanal QRIS Dinamis, Virtual Account (BCA/Mandiri), E-Wallet, atau Kartu. Status reservasi langsung berubah menjadi <strong className="text-lumiere-cream">Dikonfirmasi</strong>.
+                      Karena kunci Midtrans belum diisi, kanal QRIS Dinamis, Virtual Account (BCA/Mandiri), E-Wallet, dan Kartu di bawah adalah <strong className="text-amber-300">simulasi</strong>. Klik tombol akan langsung mencatat pembayaran demo dan mengubah status menjadi <strong className="text-lumiere-cream">Dikonfirmasi</strong>. Untuk Midtrans sungguhan, isi env dan webhook — lalu akan muncul jendela Snap.
                     </p>
                   </div>
                 </div>
@@ -783,7 +783,7 @@ function ReservationDetailContent() {
                   <ShieldCheck className="w-4 h-4" />
                   {gatewayLoading
                     ? "Menyiapkan Payment Gateway..."
-                    : `Bayar Instan via Payment Gateway (${formatIDR(
+                    : `Simulasikan Pembayaran (${formatIDR(
                         payChoice === "dp_50"
                           ? invoice.dp_amount
                           : invoice.total_amount
@@ -1264,12 +1264,15 @@ function ReservationDetailContent() {
           <div className="glass-card max-w-md w-full p-6 space-y-5 border-emerald-500/40 shadow-2xl">
             <div className="flex items-start justify-between gap-3 border-b border-white/10 pb-4">
               <div>
-                <span className="px-2 py-0.5 rounded text-[10px] font-bold uppercase tracking-wider bg-emerald-500/20 text-emerald-300 border border-emerald-500/30">
-                  Lumière Payment Gateway
+                <span className="px-2 py-0.5 rounded text-[10px] font-bold uppercase tracking-wider bg-amber-500/20 text-amber-300 border border-amber-500/30">
+                  Simulasi Payment Gateway
                 </span>
                 <h3 className="font-serif text-lg font-bold text-lumiere-cream mt-1.5">
-                  Selesaikan Pembayaran
+                  Simulasikan Pembayaran
                 </h3>
+                <p className="text-[11px] text-amber-200 mt-1">
+                  Mode demo: pilihan kanal di bawah hanya simulasi. Tidak ada QRIS/VA sungguhan dan tidak ada dana yang dipindahkan.
+                </p>
                 <p className="text-[11px] font-mono text-lumiere-muted mt-0.5">
                   Order ID: {gatewaySession.order_id}
                 </p>
@@ -1373,8 +1376,8 @@ function ReservationDetailContent() {
                   <ShieldCheck className="w-4 h-4" />
                 )}
                 {gatewayConfirming
-                  ? "Memproses Konfirmasi..."
-                  : "Bayar & Konfirmasi Otomatis"}
+                  ? "Memproses Simulasi..."
+                  : "Simulasikan Bayar & Konfirmasi"}
               </button>
             </div>
           </div>
