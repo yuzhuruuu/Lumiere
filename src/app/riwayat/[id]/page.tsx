@@ -97,6 +97,7 @@ function ReservationDetailContent() {
     "qris" | "gopay" | "va_bca" | "va_mandiri" | "credit_card"
   >("qris");
   const [gatewayConfirming, setGatewayConfirming] = useState(false);
+  const [gatewayError, setGatewayError] = useState<string | null>(null);
 
   // Table Change Modal State (Draft / Conflict)
   const [showTableModal, setShowTableModal] = useState(false);
@@ -247,16 +248,26 @@ function ReservationDetailContent() {
     if (!invoice) return;
     setGatewayLoading(true);
     setError(null);
+    setGatewayError(null);
     setSuccessMsg(null);
+    const controller = new AbortController();
+    const timeoutId = setTimeout(() => controller.abort(), 25000);
     try {
       const res = await fetch("/api/payments/gateway/create", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ invoice_id: invoice.id, choice: payChoice }),
+        signal: controller.signal,
       });
-      const json = await res.json();
+      const rawText = await res.text();
+      let json: Record<string, any> = {};
+      try {
+        json = rawText ? JSON.parse(rawText) : {};
+      } catch {
+        json = {};
+      }
       if (!res.ok) {
-        setError(json.error || "Gagal memulai sesi Payment Gateway.");
+        setError(json.error || `Gagal memulai sesi Payment Gateway (HTTP ${res.status}).`);
         return;
       }
       if (json.mode === "midtrans" && json.redirect_url) {
@@ -272,9 +283,14 @@ function ReservationDetailContent() {
         invoice_number: json.invoice_number,
         channels: json.channels || [],
       });
-    } catch {
-      setError("Gagal terhubung ke server Payment Gateway.");
+    } catch (err) {
+      if (err instanceof DOMException && err.name === "AbortError") {
+        setError("Permintaan ke server Payment Gateway terlalu lama (timeout). Silakan coba lagi.");
+      } else {
+        setError("Gagal terhubung ke server Payment Gateway.");
+      }
     } finally {
+      clearTimeout(timeoutId);
       setGatewayLoading(false);
     }
   };
@@ -282,7 +298,10 @@ function ReservationDetailContent() {
   const handleConfirmGateway = async () => {
     if (!invoice || !gatewaySession) return;
     setGatewayConfirming(true);
+    setGatewayError(null);
     setError(null);
+    const controller = new AbortController();
+    const timeoutId = setTimeout(() => controller.abort(), 25000);
     try {
       const res = await fetch("/api/payments/gateway/confirm", {
         method: "POST",
@@ -293,26 +312,46 @@ function ReservationDetailContent() {
           choice: payChoice,
           channel: gatewayChannel,
         }),
+        signal: controller.signal,
       });
-      const json = await res.json();
+      const rawText = await res.text();
+      let json: Record<string, any> = {};
+      try {
+        json = rawText ? JSON.parse(rawText) : {};
+      } catch {
+        json = {};
+      }
       if (!res.ok) {
         if (json.code === "23P01") {
           setGatewaySession(null);
+          setGatewayError(null);
           setError(json.error);
           openChangeTableModal();
           return;
         }
-        setError(json.error || "Konfirmasi pembayaran gateway gagal.");
+        const msg =
+          json.error ||
+          `Konfirmasi pembayaran gateway gagal (HTTP ${res.status}).`;
+        setGatewayError(msg);
+        setError(msg);
         return;
       }
+      const completedOrderId = gatewaySession.order_id;
       setGatewaySession(null);
+      setGatewayError(null);
       setSuccessMsg(
-        `Pembayaran via Payment Gateway (${gatewaySession.order_id}) berhasil! Meja terkunci dan reservasi otomatis Dikonfirmasi.`
+        `Pembayaran via Payment Gateway (${completedOrderId}) berhasil! Meja terkunci dan reservasi otomatis Dikonfirmasi.`
       );
       await loadAll();
-    } catch {
-      setError("Gagal mengonfirmasi pembayaran Payment Gateway.");
+    } catch (err) {
+      const msg =
+        err instanceof DOMException && err.name === "AbortError"
+          ? "Waktu koneksi webhook/gateway habis (timeout). Silakan coba klik lagi atau muat ulang halaman."
+          : "Gagal mengonfirmasi pembayaran Payment Gateway. Periksa koneksi lalu coba lagi.";
+      setGatewayError(msg);
+      setError(msg);
     } finally {
+      clearTimeout(timeoutId);
       setGatewayConfirming(false);
     }
   };
@@ -1151,7 +1190,7 @@ function ReservationDetailContent() {
             </div>
 
             <p className="text-xs text-lumiere-muted">
-              Pilih meja yang tersedia untuk {reservation.guest_count} pengunjung. Anda dapat memilih beberapa meja jika dibutuhkan.
+              Pilih 1 meja yang tersedia dengan kapasitas minimal {reservation.guest_count} kursi.
             </p>
 
             {loadingAvail ? (
@@ -1166,26 +1205,31 @@ function ReservationDetailContent() {
               <div className="grid grid-cols-2 gap-2.5 max-h-60 overflow-y-auto p-1">
                 {availableTables.map((t) => {
                   const sel = modalSelectedTableIds.includes(t.id);
+                  const insufficient = t.capacity < reservation.guest_count;
+                  const blocked = modalSelectedTableIds.length > 0 && !sel;
+                  const disabled = insufficient || blocked;
                   return (
                     <button
                       key={t.id}
                       type="button"
+                      disabled={disabled}
                       onClick={() =>
                         setModalSelectedTableIds((prev) =>
-                          prev.includes(t.id)
-                            ? prev.filter((x) => x !== t.id)
-                            : [...prev, t.id]
+                          prev.includes(t.id) ? [] : [t.id]
                         )
                       }
                       className={`p-3 rounded-xl border text-left transition ${
                         sel
                           ? "bg-lumiere-gold text-obsidian-950 font-bold border-amber-300"
+                          : disabled
+                          ? "bg-obsidian-900/40 border-white/5 text-lumiere-muted opacity-45 cursor-not-allowed"
                           : "bg-obsidian-900 border-white/10 text-lumiere-cream hover:border-lumiere-gold/40"
                       }`}
                     >
                       <div className="text-sm font-bold font-serif">{t.code}</div>
                       <div className="text-[10px] opacity-80">
                         {t.area || "Indoor"} · Kapasitas {t.capacity}
+                        {insufficient ? " (Kurang)" : ""}
                       </div>
                     </button>
                   );
@@ -1293,11 +1337,26 @@ function ReservationDetailContent() {
               </div>
             )}
 
+            {gatewayError && (
+              <div className="p-3.5 rounded-xl bg-rose-500/15 border border-rose-500/40 text-rose-200 text-xs flex items-start gap-2.5">
+                <AlertCircle className="w-4 h-4 text-rose-400 shrink-0 mt-0.5" />
+                <div className="space-y-1">
+                  <span className="font-semibold text-rose-300 block">
+                    Pembayaran Gagal Diproses
+                  </span>
+                  <span>{gatewayError}</span>
+                </div>
+              </div>
+            )}
+
             <div className="flex items-center justify-end gap-3 pt-2 border-t border-white/10">
               <button
                 type="button"
                 disabled={gatewayConfirming}
-                onClick={() => setGatewaySession(null)}
+                onClick={() => {
+                  setGatewaySession(null);
+                  setGatewayError(null);
+                }}
                 className="btn-secondary text-xs"
               >
                 Tutup
@@ -1308,9 +1367,13 @@ function ReservationDetailContent() {
                 onClick={handleConfirmGateway}
                 className="btn-primary text-xs px-5 py-2.5"
               >
-                <ShieldCheck className="w-4 h-4" />
+                {gatewayConfirming ? (
+                  <RefreshCw className="w-4 h-4 animate-spin" />
+                ) : (
+                  <ShieldCheck className="w-4 h-4" />
+                )}
                 {gatewayConfirming
-                  ? "Memproses Webhook..."
+                  ? "Memproses Konfirmasi..."
                   : "Bayar & Konfirmasi Otomatis"}
               </button>
             </div>

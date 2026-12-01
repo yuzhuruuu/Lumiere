@@ -258,7 +258,9 @@ export default function ReservasiPage() {
   const vipServiceFee = useMemo(
     () => calculateVipServiceFee(selectedTables, vipFeePerTable),
     [selectedTables, vipFeePerTable]
-  );  const cartItemsList = useMemo(() => {
+  );
+
+  const cartItemsList = useMemo(() => {
     return Object.entries(cart)
       .filter(([, qty]) => qty > 0)
       .map(([idStr, qty]) => {
@@ -645,7 +647,9 @@ export default function ReservasiPage() {
               }}
               className="btn-primary"
             >
-              Lanjut Pilih Menu ({selectedTableIds.length} Meja Terpilih)
+              {selectedTable
+                ? `Lanjut Pilih Menu (Meja ${selectedTable.code})`
+                : "Lanjut Pilih Menu"}
               <ArrowRight className="w-4 h-4" />
             </button>
           </div>

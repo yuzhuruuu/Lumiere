@@ -5,6 +5,7 @@
 import { NextResponse } from 'next/server'
 import { createHash } from 'node:crypto'
 import { getSupabaseAdmin } from '@/lib/supabase/admin'
+import { settleGatewayPayment } from '@/lib/payments/gateway-settlement'
 
 export async function POST(request) {
   try {
@@ -31,20 +32,29 @@ export async function POST(request) {
       return NextResponse.json({ received: true, ignored_status: txStatus })
     }
     if (txStatus === 'capture' && payload.fraud_status && payload.fraud_status !== 'accept') {
-      return NextResponse.json({ received: true, ignored_status: txStatus, fraud_status: payload.fraud_status })
+      return NextResponse.json({
+        received: true,
+        ignored_status: txStatus,
+        fraud_status: payload.fraud_status,
+      })
     }
 
     const invoiceId = payload.custom_field1
-    const choice = payload.custom_field2 || 'dp_50'
+    const choice = ['dp_50', 'penuh', 'pelunasan'].includes(payload.custom_field2)
+      ? payload.custom_field2
+      : 'dp_50'
+
     if (!invoiceId) {
       return NextResponse.json({ received: true, note: 'Missing custom_field1 invoice_id' })
     }
 
+    const idempotencyKey = String(payload.order_id).slice(0, 64)
     const admin = getSupabaseAdmin()
+
     const { data: existing } = await admin
       .from('payments')
-      .select('id')
-      .eq('idempotency_key', payload.order_id)
+      .select('id, status')
+      .eq('idempotency_key', idempotencyKey)
       .maybeSingle()
 
     if (existing) {
@@ -53,7 +63,9 @@ export async function POST(request) {
 
     const { data: invoice, error: invoiceErr } = await admin
       .from('invoices')
-      .select('id, reservation_id, total_amount, dp_amount, reservations(id, status)')
+      .select(
+        'id, reservation_id, total_amount, dp_amount, payment_status, reservations(id, status, reservation_date, start_time, duration_minutes, table_id)'
+      )
       .eq('id', invoiceId)
       .single()
 
@@ -73,58 +85,46 @@ export async function POST(request) {
       return NextResponse.json({ error: 'Nominal webhook tidak valid' }, { status: 400 })
     }
     if (paidTotal + webhookAmount > Number(invoice.total_amount)) {
-      return NextResponse.json({ error: 'Pembayaran melebihi sisa tagihan', overpayment: true }, { status: 422 })
+      return NextResponse.json(
+        { error: 'Pembayaran melebihi sisa tagihan', overpayment: true },
+        { status: 422 }
+      )
     }
 
-    const type = choice === 'dp_50' ? 'dp' : choice === 'pelunasan' ? 'pelunasan' : 'penuh'
     const paymentType = String(payload.payment_type || '').toLowerCase()
-    const method = paymentType.includes('qris') || paymentType.includes('gopay')
-      ? 'qris'
-      : paymentType.includes('credit_card')
-      ? 'kartu_debit'
-      : 'transfer'
+    const method =
+      paymentType.includes('qris') || paymentType.includes('gopay')
+        ? 'qris'
+        : paymentType.includes('credit_card')
+        ? 'kartu_debit'
+        : 'transfer'
 
-    const { error: paymentErr } = await admin.from('payments').insert({
-      invoice_id: invoice.id,
-      type,
-      payment_choice: choice,
+    const settled = await settleGatewayPayment({
+      admin,
+      invoice,
+      orderId: String(payload.order_id),
+      choice,
       method,
+      channel: payload.payment_type || null,
       amount: webhookAmount,
-      status: 'berhasil',
-      reference_no: payload.order_id,
-      idempotency_key: payload.order_id,
-      gateway_order_id: payload.order_id,
-      gateway_channel: payload.payment_type || null,
-      paid_at: new Date().toISOString(),
+      actorUserId: null,
     })
 
-    if (paymentErr) {
-      return NextResponse.json({ error: paymentErr.message || 'Gagal mencatat pembayaran' }, { status: 422 })
+    if (!settled.ok) {
+      return NextResponse.json(
+        {
+          ...(settled.code ? { code: settled.code } : {}),
+          error: settled.error,
+        },
+        { status: settled.status || 422 }
+      )
     }
 
-    // Transisi harus berurutan: draft -> menunggu_verifikasi -> dikonfirmasi.
-    let currentStatus = invoice.reservations?.status
-    if (currentStatus === 'menunggu_pembayaran') {
-      const { error: lockErr } = await admin
-        .from('reservations')
-        .update({ status: 'menunggu_verifikasi' })
-        .eq('id', invoice.reservation_id)
-      if (lockErr) {
-        return NextResponse.json({ error: lockErr.message || 'Gagal mengunci meja' }, { status: 422 })
-      }
-      currentStatus = 'menunggu_verifikasi'
-    }
-    if (currentStatus === 'menunggu_verifikasi') {
-      const { error: confirmErr } = await admin
-        .from('reservations')
-        .update({ status: 'dikonfirmasi', validated_at: new Date().toISOString() })
-        .eq('id', invoice.reservation_id)
-      if (confirmErr) {
-        return NextResponse.json({ error: confirmErr.message || 'Gagal mengonfirmasi reservasi' }, { status: 422 })
-      }
-    }
-
-    return NextResponse.json({ received: true, settled: true })
+    return NextResponse.json({
+      received: true,
+      settled: true,
+      payment_id: settled.payment_id,
+    })
   } catch (err) {
     console.error('Webhook error:', err)
     return NextResponse.json({ error: 'Webhook error' }, { status: 500 })

@@ -1,13 +1,14 @@
 // src/app/api/payments/gateway/confirm/route.js
 // POST /api/payments/gateway/confirm
 // Mengonfirmasi pembayaran dari Payment Gateway (Sandbox Simulator atau verifikasi Midtrans),
-// mencatat pembayaran berstatus 'berhasil', dan mengunci + mengonfirmasi reservasi secara otomatis.
+// mengunci meja, mencatat pembayaran berstatus 'berhasil', dan mengonfirmasi reservasi secara otomatis.
 
 import { NextResponse } from 'next/server'
 import { z } from 'zod'
 import { createClient } from '@/lib/supabase/server'
 import { requireRole } from '@/lib/auth/require-role'
 import { getSupabaseAdmin } from '@/lib/supabase/admin'
+import { settleGatewayPayment } from '@/lib/payments/gateway-settlement'
 
 const confirmGatewaySchema = z.object({
   invoice_id: z.string().uuid('ID invoice tidak valid'),
@@ -20,12 +21,6 @@ function mapChannelToMethod(channel) {
   if (channel === 'qris' || channel === 'gopay') return 'qris'
   if (channel === 'credit_card') return 'kartu_debit'
   return 'transfer'
-}
-
-function mapChoiceToType(choice) {
-  if (choice === 'dp_50') return 'dp'
-  if (choice === 'pelunasan') return 'pelunasan'
-  return 'penuh'
 }
 
 export async function POST(request) {
@@ -44,34 +39,50 @@ export async function POST(request) {
     }
 
     const { invoice_id, order_id, choice, channel } = parsed.data
+    const idempotencyKey = order_id.slice(0, 64)
     const admin = getSupabaseAdmin()
 
     // Idempotency check
     const { data: existingPay } = await admin
       .from('payments')
-      .select('id, status')
-      .eq('idempotency_key', order_id)
+      .select('id, status, amount')
+      .eq('idempotency_key', idempotencyKey)
       .maybeSingle()
 
     if (existingPay) {
-      return NextResponse.json({
-        message: 'Pembayaran sudah tercatat sebelumnya.',
-        payment_id: existingPay.id,
-        order_id,
-      })
+      if (existingPay.status === 'berhasil') {
+        return NextResponse.json({
+          message: 'Pembayaran sudah tercatat sebelumnya.',
+          payment_id: existingPay.id,
+          order_id,
+          amount: Number(existingPay.amount || 0),
+        })
+      }
+      return NextResponse.json(
+        { error: 'Sesi pembayaran ini sudah tidak berlaku. Silakan buat sesi pembayaran baru.' },
+        { status: 409 }
+      )
     }
 
     const { data: invoice, error: invErr } = await admin
       .from('invoices')
-      .select('*, reservations(id, customer_id, status)')
+      .select(
+        '*, reservations(id, customer_id, status, reservation_date, start_time, duration_minutes, table_id)'
+      )
       .eq('id', invoice_id)
       .single()
 
-    if (invErr || !invoice || !invoice.reservations) {
+    const resObj = invoice
+      ? Array.isArray(invoice.reservations)
+        ? invoice.reservations[0]
+        : invoice.reservations
+      : null
+
+    if (invErr || !invoice || !resObj) {
       return NextResponse.json({ error: 'Invoice tidak ditemukan' }, { status: 404 })
     }
 
-    if (invoice.reservations.customer_id !== auth.user.id) {
+    if (resObj.customer_id !== auth.user.id) {
       return NextResponse.json({ error: 'Akses ditolak' }, { status: 403 })
     }
 
@@ -103,83 +114,32 @@ export async function POST(request) {
       )
     }
 
-    const insertPayload = {
-      invoice_id,
-      type: mapChoiceToType(choice),
-      payment_choice: choice,
+    const settled = await settleGatewayPayment({
+      admin,
+      invoice: { ...invoice, reservations: resObj },
+      orderId: order_id,
+      choice,
       method: mapChannelToMethod(channel),
+      channel,
       amount,
-      status: 'berhasil',
-      reference_no: order_id,
-      idempotency_key: order_id,
-      gateway_order_id: order_id,
-      gateway_channel: channel,
-      recorded_by: auth.user.id,
-      paid_at: new Date().toISOString(),
-    }
+      actorUserId: auth.user.id,
+    })
 
-    const { data: payRow, error: payErr } = await admin
-      .from('payments')
-      .insert(insertPayload)
-      .select('id')
-      .single()
-
-    if (payErr) {
+    if (!settled.ok) {
       return NextResponse.json(
-        { error: payErr.message || 'Gagal mencatat pembayaran gateway.' },
-        { status: 422 }
+        {
+          ...(settled.code ? { code: settled.code } : {}),
+          error: settled.error,
+        },
+        { status: settled.status || 422 }
       )
-    }
-
-    // Pembayaran tercatat lebih dulu. Transisi status harus lewat
-    // menunggu_verifikasi dulu (trigger check_reservation_transition).
-    let currentStatus = invoice.reservations.status
-    if (currentStatus === 'menunggu_pembayaran') {
-      const { error: lockErr } = await admin
-        .from('reservations')
-        .update({ status: 'menunggu_verifikasi' })
-        .eq('id', invoice.reservations.id)
-
-      if (lockErr) {
-        if (lockErr.code === '23P01' || lockErr.message?.includes('no_double_booking')) {
-          return NextResponse.json(
-            {
-              code: '23P01',
-              error: 'Meja pilihan Anda sudah dipesan pelanggan lain sebelum pembayaran selesai. Silakan ganti meja.',
-            },
-            { status: 409 }
-          )
-        }
-        return NextResponse.json(
-          { error: lockErr.message || 'Gagal mengunci meja reservasi.' },
-          { status: 422 }
-        )
-      }
-      currentStatus = 'menunggu_verifikasi'
-    }
-
-    if (currentStatus === 'menunggu_verifikasi') {
-      const { error: confirmErr } = await admin
-        .from('reservations')
-        .update({
-          status: 'dikonfirmasi',
-          validated_at: new Date().toISOString(),
-        })
-        .eq('id', invoice.reservations.id)
-
-      if (confirmErr) {
-        return NextResponse.json(
-          { error: confirmErr.message || 'Gagal mengonfirmasi reservasi.' },
-          { status: 422 }
-        )
-      }
     }
 
     return NextResponse.json({
       message: 'Pembayaran Payment Gateway berhasil dikonfirmasi otomatis!',
-      payment_id: payRow.id,
+      payment_id: settled.payment_id,
       order_id,
-      amount,
+      amount: settled.amount,
     })
   } catch (err) {
     console.error('Gateway confirm error:', err)
