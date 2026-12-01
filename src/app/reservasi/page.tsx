@@ -217,8 +217,21 @@ export default function ReservasiPage() {
       }
 
       setOccupiedTableIds(occ);
-      // Deselect if currently selected table is now occupied
-      setSelectedTableId((prev) => (prev !== null && occ.includes(prev) ? null : prev));
+
+      // Pastikan pilihan lama tetap valid pada jadwal & jumlah tamu terbaru.
+      // Hanya kapasitas terkecil yang masih tersedia dan cukup yang boleh dipilih.
+      const fitting = tables
+        .filter((t) => t.is_active && !occ.includes(t.id) && t.capacity >= guestCount)
+        .map((t) => t.capacity);
+      const allowedCapacity = fitting.length > 0 ? Math.min(...fitting) : null;
+      setSelectedTableId((prev) => {
+        if (prev === null) return null;
+        const picked = tables.find((t) => t.id === prev);
+        if (!picked || occ.includes(prev)) return null;
+        if (picked.capacity < guestCount) return null;
+        if (allowedCapacity === null || picked.capacity !== allowedCapacity) return null;
+        return prev;
+      });
     } catch {
       setOccupiedTableIds([]);
     } finally {
