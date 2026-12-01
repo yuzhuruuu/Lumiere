@@ -59,15 +59,30 @@ export default function RestaurantFloorPlan({
     : (selectedTableIds ?? (selectedTableIdProp ? [selectedTableIdProp] : []));
 
   /**
-   * Per-table disabled logic (single-select mode):
-   * - occupied: sudah dipesan orang lain
-   * - insufficient: kapasitas < guestCount  → tetap tampil tapi disable
-   * - blocked: sudah ada meja lain yang dipilih
+   * Aturan pemilihan meja (single-select):
+   * 1. Tampilkan semua meja, termasuk yang kapasitasnya kurang (disabled).
+   * 2. Tentukan kapasitas terkecil yang masih tersedia DAN cukup untuk tamu.
+   * 3. Hanya meja pada kapasitas itulah yang bisa diklik.
+   * 4. Kalau kapasitas itu penuh, naik ke kapasitas terdekat berikutnya.
+   * 5. Setelah satu meja dipilih, meja lain diblokir.
    */
+  const availableTables = tables.filter(
+    (t) => t.is_active !== false && !occupiedTableIds.includes(t.id)
+  );
+  const fittingCapacities = Array.from(
+    new Set(
+      availableTables
+        .filter((t) => t.capacity >= guestCount)
+        .map((t) => t.capacity)
+    )
+  ).sort((a, b) => a - b);
+  const allowedCapacity = fittingCapacities[0] ?? null;
+
   const getTableState = (tbl: DiningTable): {
     isSelected: boolean;
     isOccupied: boolean;
     isInsufficient: boolean;
+    isTooLarge: boolean;
     isBlocked: boolean;
     isSuggested: boolean;
     disabled: boolean;
@@ -75,24 +90,33 @@ export default function RestaurantFloorPlan({
     const isOccupied = occupiedTableIds.includes(tbl.id);
     const isSelected = currentSelectedIds.includes(tbl.id);
     const isInsufficient = tbl.capacity < guestCount;
+    const isTooLarge =
+      isSingleSelectMode &&
+      allowedCapacity !== null &&
+      tbl.capacity > allowedCapacity;
     // Blocked: ada meja lain yang sudah dipilih (hanya di single-select mode)
     const isBlocked =
       isSingleSelectMode &&
       currentSelectedId !== null &&
       currentSelectedId !== tbl.id;
-    // Suggested: kapasitas cukup, paling kecil yang masih >= guestCount (highlight)
     const isSuggested =
       isSingleSelectMode &&
       !isOccupied &&
       !isInsufficient &&
-      tbl.capacity === Math.min(
-        ...tables
-          .filter((t) => !occupiedTableIds.includes(t.id) && t.capacity >= guestCount)
-          .map((t) => t.capacity),
-        Infinity
-      );
-    const disabled = isOccupied || isInsufficient || isBlocked;
-    return { isSelected, isOccupied, isInsufficient, isBlocked, isSuggested, disabled };
+      !isTooLarge &&
+      allowedCapacity !== null &&
+      tbl.capacity === allowedCapacity;
+    const disabled =
+      isOccupied || isInsufficient || isTooLarge || isBlocked;
+    return {
+      isSelected,
+      isOccupied,
+      isInsufficient,
+      isTooLarge,
+      isBlocked,
+      isSuggested,
+      disabled,
+    };
   };
 
   const handleTableClick = (tableId: number) => {
@@ -168,6 +192,11 @@ export default function RestaurantFloorPlan({
           <div className="flex items-center gap-1.5">
             <span className="w-3.5 h-3.5 rounded-md bg-amber-950/60 border border-amber-700/60 inline-block" />
             <span className="text-amber-400">Too Small</span>
+          </div>
+          {/* Larger than current tier */}
+          <div className="flex items-center gap-1.5">
+            <span className="w-3.5 h-3.5 rounded-md bg-zinc-800/70 border border-zinc-600/70 inline-block" />
+            <span className="text-zinc-300">Too Large</span>
           </div>
           {/* Reserved */}
           <div className="flex items-center gap-1.5">
@@ -330,6 +359,7 @@ export default function RestaurantFloorPlan({
                         isSelected={ts.isSelected}
                         isOccupied={ts.isOccupied}
                         isInsufficient={ts.isInsufficient}
+                        isTooLarge={ts.isTooLarge}
                         isBlocked={ts.isBlocked}
                         isSuggested={ts.isSuggested}
                         onSelect={() => !ts.disabled && handleTableClick(tbl.id)}
@@ -375,6 +405,7 @@ export default function RestaurantFloorPlan({
                           isSelected={ts.isSelected}
                           isOccupied={ts.isOccupied}
                           isInsufficient={ts.isInsufficient}
+                          isTooLarge={ts.isTooLarge}
                           isBlocked={ts.isBlocked}
                           isSuggested={ts.isSuggested}
                           onSelect={() => !ts.disabled && handleTableClick(tbl.id)}
@@ -440,6 +471,7 @@ export default function RestaurantFloorPlan({
                           isSelected={ts.isSelected}
                           isOccupied={ts.isOccupied}
                           isInsufficient={ts.isInsufficient}
+                          isTooLarge={ts.isTooLarge}
                           isBlocked={ts.isBlocked}
                           isSuggested={ts.isSuggested}
                           onSelect={() => !ts.disabled && handleTableClick(tbl.id)}
@@ -482,6 +514,7 @@ export default function RestaurantFloorPlan({
                           isSelected={ts.isSelected}
                           isOccupied={ts.isOccupied}
                           isInsufficient={ts.isInsufficient}
+                          isTooLarge={ts.isTooLarge}
                           isBlocked={ts.isBlocked}
                           isSuggested={ts.isSuggested}
                           onSelect={() => !ts.disabled && handleTableClick(tbl.id)}
@@ -516,6 +549,8 @@ export default function RestaurantFloorPlan({
                       ? "bg-rose-950/20 border-rose-900/40 text-rose-400 opacity-60 cursor-not-allowed"
                       : ts.isInsufficient
                       ? "bg-amber-950/20 border-amber-800/40 text-amber-400 opacity-70 cursor-not-allowed"
+                      : ts.isTooLarge
+                      ? "bg-zinc-900/40 border-white/5 text-zinc-400 opacity-50 cursor-not-allowed"
                       : ts.isBlocked
                       ? "bg-obsidian-900/40 border-white/5 text-lumiere-muted opacity-40 cursor-not-allowed"
                       : ts.isSuggested
@@ -544,6 +579,8 @@ export default function RestaurantFloorPlan({
                       <span className="text-rose-400">Reserved</span>
                     ) : ts.isInsufficient ? (
                       <span className="text-amber-400">Kapasitas Kurang</span>
+                    ) : ts.isTooLarge ? (
+                      <span className="text-zinc-400">Kapasitas Lebih Besar</span>
                     ) : ts.isBlocked ? (
                       <span className="text-lumiere-muted">Tidak Tersedia</span>
                     ) : ts.isSelected ? (
@@ -737,6 +774,7 @@ function TableItem({
   isSelected,
   isOccupied,
   isInsufficient = false,
+  isTooLarge = false,
   isBlocked = false,
   isSuggested = false,
   onSelect,
@@ -745,11 +783,12 @@ function TableItem({
   isSelected: boolean;
   isOccupied: boolean;
   isInsufficient?: boolean;
+  isTooLarge?: boolean;
   isBlocked?: boolean;
   isSuggested?: boolean;
   onSelect: () => void;
 }) {
-  const disabled = isOccupied || isInsufficient || isBlocked;
+  const disabled = isOccupied || isInsufficient || isTooLarge || isBlocked;
 
   // Warna status kursi mewah (Kursi makan berlapis kain velvet)
   const chairColor = isSelected
@@ -767,6 +806,8 @@ function TableItem({
     ? "bg-[#1C1617]/90 border-rose-900/40 text-rose-400/70 opacity-60 cursor-not-allowed"
     : isInsufficient
     ? "bg-[#1C1409]/90 border-amber-900/40 text-amber-500/70 opacity-70 cursor-not-allowed"
+    : isTooLarge
+    ? "bg-[#111715]/90 border-white/10 text-lumiere-muted/50 opacity-45 cursor-not-allowed"
     : isBlocked
     ? "bg-[#111]/90 border-white/10 text-lumiere-muted/40 opacity-40 cursor-not-allowed"
     : isSuggested
@@ -926,7 +967,17 @@ function TableItem({
   };
 
   const tooltipText = `Table ${table.code} (${table.area || "Indoor"}) · Kapasitas: ${table.capacity} Tamu${
-    isOccupied ? " · Sudah Dipesan" : isInsufficient ? " · Kapasitas Kurang" : isBlocked ? " · Sudah Ada Meja Lain Dipilih" : isSuggested ? " · ★ Rekomendasi" : " · Klik untuk pilih"
+    isOccupied
+      ? " · Sudah Dipesan"
+      : isInsufficient
+      ? " · Kapasitas Kurang"
+      : isTooLarge
+      ? " · Menunggu kapasitas yang lebih kecil"
+      : isBlocked
+      ? " · Sudah Ada Meja Lain Dipilih"
+      : isSuggested
+      ? " · ★ Rekomendasi"
+      : " · Klik untuk pilih"
   }`;
 
   return (
@@ -953,14 +1004,23 @@ function TableItem({
           <AlertTriangle className="w-2.5 h-2.5" />
         </span>
       )}
+      {/* Badge: Too large for current tier */}
+      {!isOccupied && !isInsufficient && isTooLarge && (
+        <span
+          className="absolute -top-1 -right-1 w-4 h-4 rounded-full bg-zinc-600 text-white flex items-center justify-center text-[9px] shadow-sm"
+          title="Kapasitas lebih besar dari pilihan yang tersedia"
+        >
+          <X className="w-2.5 h-2.5 stroke-[3]" />
+        </span>
+      )}
       {/* Badge: Selected */}
       {isSelected && (
         <span className="absolute -top-1 -right-1 w-4 h-4 rounded-full bg-emerald-500 text-white flex items-center justify-center text-[9px] shadow-sm animate-bounce">
           <Check className="w-2.5 h-2.5 stroke-[3]" />
         </span>
       )}
-      {/* Badge: Suggested (not selected, not occupied, not insufficient) */}
-      {!isSelected && !isOccupied && !isInsufficient && !isBlocked && isSuggested && (
+      {/* Badge: Suggested (not selected, not occupied, not insufficient, not too large) */}
+      {!isSelected && !isOccupied && !isInsufficient && !isTooLarge && !isBlocked && isSuggested && (
         <span className="absolute -top-1 -left-1 w-4 h-4 rounded-full bg-emerald-500 text-white flex items-center justify-center text-[9px] shadow-sm">
           <Sparkles className="w-2.5 h-2.5" />
         </span>
