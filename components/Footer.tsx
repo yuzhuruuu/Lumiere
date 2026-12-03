@@ -1,10 +1,34 @@
 import React from "react";
 import Link from "next/link";
+import { createClient as createSupabaseClient } from "@supabase/supabase-js";
 import { MapPin, Phone, Mail, Clock, Sparkles } from "lucide-react";
 import ItalianCrest from "@/components/ItalianCrest";
 import ScrollReveal from "@/components/ScrollReveal";
 
-export default function Footer() {
+export default async function Footer() {
+  let address = "Jl. Pemuda No. 18, Semarang, Jawa Tengah";
+  let phone = "0812-3456-7890";
+  let email = "concierge@lumiere.resto";
+
+  try {
+    const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
+    const key = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
+    if (url && key) {
+      const supabase = createSupabaseClient(url, key);
+      const { data } = await supabase
+        .from("restaurant_profile")
+        .select("address, phone, email")
+        .eq("id", 1)
+        .maybeSingle();
+      if (data) {
+        if (data.address) address = data.address;
+        if (data.phone) phone = data.phone;
+        if (data.email) email = data.email;
+      }
+    }
+  } catch {
+    // Gunakan nilai default jika koneksi gagal
+  }
   return (
     <footer className="border-t border-[#C8A96A]/20 bg-[#051511] text-[#A2B8AF] mt-24 print:hidden relative overflow-hidden">
       {/* Decorative ambient amber/gold glow */}
@@ -85,15 +109,15 @@ export default function Footer() {
           <ul className="space-y-3.5 text-xs sm:text-sm font-light">
             <li className="flex items-start gap-2.5">
               <MapPin className="w-4 h-4 text-[#C8A96A] shrink-0 mt-0.5" />
-              <span>Jl. Pemuda No. 18, Semarang, Jawa Tengah</span>
+              <span>{address}</span>
             </li>
             <li className="flex items-center gap-2.5">
               <Phone className="w-4 h-4 text-[#C8A96A] shrink-0" />
-              <span>0812-3456-7890 (Concierge Desk)</span>
+              <span>{phone} (Concierge Desk)</span>
             </li>
             <li className="flex items-center gap-2.5">
               <Mail className="w-4 h-4 text-[#C8A96A] shrink-0" />
-              <span>concierge@lumiere.resto</span>
+              <span>{email}</span>
             </li>
             <li className="flex items-center gap-2.5">
               <Clock className="w-4 h-4 text-[#C8A96A] shrink-0" />

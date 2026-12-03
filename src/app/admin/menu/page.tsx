@@ -4,6 +4,7 @@ import React, { useEffect, useState } from "react";
 import { createClient } from "@/lib/supabase/client";
 import {
   formatIDR,
+  getMenuItemImageUrl,
   getStoragePublicUrl,
   translateDbError,
 } from "@/lib/utils";
@@ -60,11 +61,19 @@ export default function AdminMenuPage() {
     return () => URL.revokeObjectURL(objUrl);
   }, [itemPhotoFile]);
 
+  const catalogFallbackUrl =
+    editingItemId || itemName.trim()
+      ? getMenuItemImageUrl(null, itemName.trim())
+      : null;
+
   const activePreviewUrl = localPreviewUrl
     ? localPreviewUrl
     : editingPhotoPath
     ? getStoragePublicUrl(editingPhotoPath)
-    : null;
+    : catalogFallbackUrl;
+
+  const isUsingCatalogFallback =
+    !localPreviewUrl && !editingPhotoPath && Boolean(catalogFallbackUrl);
 
   const loadData = async () => {
     const [catRes, itemRes] = await Promise.all([
@@ -154,7 +163,9 @@ export default function AdminMenuPage() {
     setItemAvailable(m.is_available);
     setItemPhotoFile(null);
     setEditingPhotoPath(m.photo_path || null);
-    setImageLoadStatus(m.photo_path ? "loading" : "idle");
+    setImageLoadStatus(
+      m.photo_path || getMenuItemImageUrl(null, m.name) ? "loading" : "idle"
+    );
     window.scrollTo({ top: 0, behavior: "smooth" });
   };
 
@@ -495,12 +506,16 @@ export default function AdminMenuPage() {
                       <div className="text-[11px] text-lumiere-muted font-mono truncate">
                         {localPreviewUrl
                           ? `File baru: ${itemPhotoFile?.name}`
-                          : editingPhotoPath}
+                          : editingPhotoPath
+                          ? editingPhotoPath
+                          : "Foto bawaan katalog (tersinkron dengan halaman utama & menu)"}
                       </div>
                       {imageLoadStatus === "loaded" && (
                         <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[11px] font-medium bg-emerald-500/15 text-emerald-300 border border-emerald-500/30">
                           <CheckCircle2 className="w-3.5 h-3.5" />
-                          Gambar berhasil dimuat (Link aktif)
+                          {isUsingCatalogFallback
+                            ? "Foto katalog aktif (sama seperti website utama)"
+                            : "Gambar berhasil dimuat (Link aktif)"}
                         </span>
                       )}
                       {imageLoadStatus === "loading" && (
@@ -567,7 +582,7 @@ export default function AdminMenuPage() {
               </tr>
             ) : (
               items.map((m) => {
-                const imgUrl = getStoragePublicUrl(m.photo_path);
+                const imgUrl = getMenuItemImageUrl(m.photo_path, m.name);
                 return (
                   <tr key={m.id} className="hover:bg-white/[0.02]">
                     <td className="py-3 px-3">
