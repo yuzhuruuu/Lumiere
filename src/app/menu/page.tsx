@@ -16,6 +16,7 @@ import {
   ArrowRight,
 } from "lucide-react";
 import ItalianCrest from "@/components/ItalianCrest";
+import ScrollReveal from "@/components/ScrollReveal";
 
 export default function MenuPage() {
   const supabase = createClient();
@@ -67,6 +68,7 @@ export default function MenuPage() {
     <div className="min-h-screen bg-[#071F1A] py-12 relative overflow-hidden">
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 space-y-10 relative z-10">
         {/* Editorial Menu Header */}
+        <ScrollReveal direction="up" delayMs={40}>
         <div className="relative rounded-3xl p-8 sm:p-12 bg-gradient-to-br from-[#09251F] via-[#071F1A] to-[#04120F] border border-[#C8A96A]/30 shadow-[0_20px_70px_rgba(0,0,0,0.8)] overflow-hidden">
           <div className="absolute -right-8 -bottom-8 opacity-[0.035] pointer-events-none">
             <ItalianCrest className="w-80 h-80" />
@@ -102,8 +104,10 @@ export default function MenuPage() {
             </div>
           </div>
         </div>
+        </ScrollReveal>
 
         {/* Filter & Search Bar */}
+        <ScrollReveal direction="up" delayMs={80}>
         <div className="glass-card p-5 sm:p-6 space-y-5 bg-[#071F1A]/90 border-[#C8A96A]/25">
           <div className="flex flex-col sm:flex-row gap-4">
             <div className="relative flex-1">
@@ -157,6 +161,7 @@ export default function MenuPage() {
             })}
           </div>
         </div>
+        </ScrollReveal>
 
         {/* Menu Items Grid */}
         {loading ? (
@@ -177,12 +182,12 @@ export default function MenuPage() {
           </div>
         ) : (
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-7">
-            {filteredItems.map((item) => {
+            {filteredItems.map((item, idx) => {
               const photoUrl = getMenuItemImageUrl(item.photo_path, item.name);
               return (
+                <ScrollReveal key={item.id} direction="up" delayMs={(idx % 3) * 70}>
                 <div
-                  key={item.id}
-                  className={`glass-card overflow-hidden flex flex-col justify-between transition-all duration-500 group bg-[#071F1A]/90 border-[#C8A96A]/20 hover:border-[#C8A96A]/60 hover:shadow-[0_20px_50px_rgba(0,0,0,0.85)] ${
+                  className={`glass-card overflow-hidden flex flex-col justify-between transition-all duration-500 group bg-[#071F1A]/90 border-[#C8A96A]/20 hover:border-[#C8A96A]/60 hover:shadow-[0_20px_50px_rgba(0,0,0,0.85)] h-full ${
                     item.is_available ? "" : "opacity-60 grayscale-[40%]"
                   }`}
                 >
@@ -235,6 +240,7 @@ export default function MenuPage() {
                     )}
                   </div>
                 </div>
+                </ScrollReveal>
               );
             })}
           </div>

@@ -6,6 +6,8 @@ import {
   evaluateSeatSelection,
   formatMinutesAsTime,
   getConflictingTableIds,
+  getFloorPlanTableState,
+  getRequiredTableTierCapacity,
   isWithinOperatingHours,
   parseTimeToMinutes,
   timesOverlap,
@@ -174,5 +176,87 @@ describe('calculateVipServiceFee & calculateBill', () => {
     expect(bill.vip_service_fee).toBe(50000)
     expect(bill.total_amount).toBe(380000)
     expect(bill.dp_amount).toBe(190000)
+  })
+})
+
+describe('getRequiredTableTierCapacity', () => {
+  const restaurantTables = [
+    { id: 1, code: 'T01', capacity: 2, is_active: true },
+    { id: 2, code: 'T07', capacity: 4, is_active: true },
+    { id: 3, code: 'O01', capacity: 6, is_active: true },
+    { id: 4, code: 'VIP01', capacity: 10, is_active: true },
+    { id: 5, code: 'X01', capacity: 12, is_active: false },
+  ]
+
+  it('memetakan jumlah tamu ke tier meja terkecil yang sesuai', () => {
+    expect(getRequiredTableTierCapacity(restaurantTables, 1)).toBe(2)
+    expect(getRequiredTableTierCapacity(restaurantTables, 2)).toBe(2)
+    expect(getRequiredTableTierCapacity(restaurantTables, 3)).toBe(4)
+    expect(getRequiredTableTierCapacity(restaurantTables, 4)).toBe(4)
+    expect(getRequiredTableTierCapacity(restaurantTables, 5)).toBe(6)
+    expect(getRequiredTableTierCapacity(restaurantTables, 6)).toBe(6)
+    expect(getRequiredTableTierCapacity(restaurantTables, 8)).toBe(10)
+    expect(getRequiredTableTierCapacity(restaurantTables, 10)).toBe(10)
+  })
+
+  it('mengembalikan null jika jumlah tamu melebihi kapasitas meja aktif terbesar atau < 1', () => {
+    expect(getRequiredTableTierCapacity(restaurantTables, 11)).toBeNull()
+    expect(getRequiredTableTierCapacity(restaurantTables, 0)).toBeNull()
+  })
+})
+
+describe('getFloorPlanTableState (multi-table pintar)', () => {
+  const tables = [
+    { id: 1, code: 'T01', capacity: 2, is_active: true },
+    { id: 2, code: 'T02', capacity: 2, is_active: true },
+    { id: 3, code: 'T07', capacity: 4, is_active: true },
+    { id: 4, code: 'O01', capacity: 6, is_active: true },
+    { id: 5, code: 'VIP01', capacity: 10, is_active: true },
+  ]
+
+  it('untuk 2 tamu hanya mengizinkan 1 meja 2 bangku', () => {
+    const s2 = getFloorPlanTableState({ table: tables[0], tables, guestCount: 2 })
+    const s4 = getFloorPlanTableState({ table: tables[2], tables, guestCount: 2 })
+    const sVip = getFloorPlanTableState({ table: tables[4], tables, guestCount: 2 })
+    expect(s2.disabled).toBe(false)
+    expect(s2.isSuggested).toBe(true)
+    expect(s4.isTooLarge).toBe(true)
+    expect(s4.disabled).toBe(true)
+    expect(sVip.isTooLarge).toBe(true)
+
+    const afterPickingT01 = getFloorPlanTableState({
+      table: tables[1],
+      tables,
+      selectedTableIds: [1],
+      guestCount: 2,
+    })
+    expect(afterPickingT01.isBlocked).toBe(true)
+    expect(afterPickingT01.disabled).toBe(true)
+  })
+
+  it('untuk 4 tamu mengizinkan 1 meja 4 bangku atau 2 meja 2 bangku, tapi blokir 2+4 maupun 6/10', () => {
+    // Awal: 2 bangku dan 4 bangku boleh diklik, 6 & 10 diblokir
+    expect(getFloorPlanTableState({ table: tables[0], tables, guestCount: 4 }).disabled).toBe(false)
+    expect(getFloorPlanTableState({ table: tables[2], tables, guestCount: 4 }).disabled).toBe(false)
+    expect(getFloorPlanTableState({ table: tables[3], tables, guestCount: 4 }).isTooLarge).toBe(true)
+    expect(getFloorPlanTableState({ table: tables[4], tables, guestCount: 4 }).isTooLarge).toBe(true)
+
+    // Setelah pilih 1 meja 2 bangku (T01): sisa butuh 2 kursi -> T02 boleh diklik, T07 (4 bangku) diblokir!
+    const secondSmall = getFloorPlanTableState({
+      table: tables[1],
+      tables,
+      selectedTableIds: [1],
+      guestCount: 4,
+    })
+    const fourSeatAfterSmall = getFloorPlanTableState({
+      table: tables[2],
+      tables,
+      selectedTableIds: [1],
+      guestCount: 4,
+    })
+    expect(secondSmall.disabled).toBe(false)
+    expect(secondSmall.isSuggested).toBe(true)
+    expect(fourSeatAfterSmall.isTooLarge).toBe(true)
+    expect(fourSeatAfterSmall.disabled).toBe(true)
   })
 })

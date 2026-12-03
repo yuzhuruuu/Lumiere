@@ -38,11 +38,16 @@ import {
   Info,
 } from "lucide-react";
 import RestaurantFloorPlan from "@/components/RestaurantFloorPlan";
+import ScrollReveal from "@/components/ScrollReveal";
 import {
   calculateBill,
   calculateVipServiceFee,
   DEFAULT_VIP_SERVICE_FEE,
 } from "@/lib/utils/bill";
+import {
+  evaluateSeatSelection,
+  getRequiredTableTierCapacity,
+} from "@/lib/utils/availability";
 
 const DURATION_OPTIONS = [30, 60, 90, 120, 150, 180, 210, 240];
 
@@ -71,10 +76,10 @@ export default function ReservasiPage() {
   const [durationMinutes, setDurationMinutes] = useState(120);
   const [guestCount, setGuestCount] = useState(2);
 
-  // Step 2 Single-Select Table State
+  // Step 2 Multi-Table State (kombinasi pas sesuai jumlah tamu)
   const [occupiedTableIds, setOccupiedTableIds] = useState<number[]>([]);
   const [loadingTables, setLoadingTables] = useState(false);
-  const [selectedTableId, setSelectedTableId] = useState<number | null>(null);
+  const [selectedTableIds, setSelectedTableIds] = useState<number[]>([]);
 
   // Step 3 Cart State: menu_item_id -> quantity
   const [cart, setCart] = useState<Record<number, number>>({});
@@ -204,33 +209,57 @@ export default function ReservasiPage() {
       );
       const json = await res.json();
       const occ: number[] = json.occupiedTableIds || [];
-      const availableSeats = tables
-        .filter((t) => t.is_active && !occ.includes(t.id))
-        .reduce((sum, t) => sum + t.capacity, 0);
+      const activeTables = tables.filter((t) => t.is_active);
+      const maxInitialTier = getRequiredTableTierCapacity(activeTables, guestCount);
+      const selectablePool = activeTables.filter(
+        (t) =>
+          !occ.includes(t.id) &&
+          (maxInitialTier === null || t.capacity <= maxInitialTier)
+      );
+      const selectableSeats = selectablePool.reduce(
+        (sum, t) => sum + t.capacity,
+        0
+      );
 
-      if (tables.length > 0 && guestCount > availableSeats) {
+      if (tables.length > 0 && guestCount > maxSeats) {
         setError(
-          `Kapasitas kursi tersedia pada jam tersebut hanya ${availableSeats} kursi, tidak cukup untuk ${guestCount} tamu.`
+          `Kapasitas total restoran hanya ${maxSeats} kursi, tidak cukup untuk ${guestCount} tamu.`
         );
+        setLoadingTables(false);
+        return;
+      }
+
+      if (tables.length > 0 && guestCount > selectableSeats) {
+        const msg =
+          maxInitialTier !== null && maxInitialTier <= 2
+            ? `Semua meja berkapasitas ${maxInitialTier} bangku (untuk ${guestCount} tamu) sudah terpesan pada jam tersebut. Silakan pilih jam atau tanggal lain.`
+            : `Kapasitas meja yang sesuai untuk ${guestCount} tamu pada jam tersebut tidak mencukupi (tersedia ${selectableSeats} kursi). Silakan pilih jam atau tanggal lain.`;
+        setError(msg);
         setLoadingTables(false);
         return;
       }
 
       setOccupiedTableIds(occ);
 
-      // Pastikan pilihan lama tetap valid pada jadwal & jumlah tamu terbaru.
-      // Hanya kapasitas terkecil yang masih tersedia dan cukup yang boleh dipilih.
-      const fitting = tables
-        .filter((t) => t.is_active && !occ.includes(t.id) && t.capacity >= guestCount)
-        .map((t) => t.capacity);
-      const allowedCapacity = fitting.length > 0 ? Math.min(...fitting) : null;
-      setSelectedTableId((prev) => {
-        if (prev === null) return null;
-        const picked = tables.find((t) => t.id === prev);
-        if (!picked || occ.includes(prev)) return null;
-        if (picked.capacity < guestCount) return null;
-        if (allowedCapacity === null || picked.capacity !== allowedCapacity) return null;
-        return prev;
+      // Pastikan pilihan lama tetap valid pada jadwal & jumlah tamu terbaru
+      setSelectedTableIds((prev) => {
+        const validIds = prev.filter((id) => {
+          if (occ.includes(id)) return false;
+          const tbl = activeTables.find((t) => t.id === id);
+          if (!tbl) return false;
+          if (maxInitialTier !== null && tbl.capacity > maxInitialTier) return false;
+          return true;
+        });
+        const evalRes = evaluateSeatSelection({
+          guestCount,
+          tables: activeTables,
+          selectedTableIds: validIds,
+          occupiedTableIds: occ,
+        });
+        if (evalRes.status === "excessive_tables") {
+          return [];
+        }
+        return validIds;
       });
     } catch {
       setOccupiedTableIds([]);
@@ -241,25 +270,31 @@ export default function ReservasiPage() {
     setStep(2);
   };
 
-  // Selected tables data & capacity calculations (single-select)
+  // Selected tables data & capacity calculations (multi-table sesuai jumlah tamu)
   const maxSeats = useMemo(
-    () => tables.reduce((sum, t) => sum + t.capacity, 0) || 50,
+    () =>
+      tables.filter((t) => t.is_active).reduce((sum, t) => sum + t.capacity, 0) ||
+      50,
     [tables]
   );
 
-  const selectedTable = useMemo(
-    () => tables.find((t) => t.id === selectedTableId) ?? null,
-    [tables, selectedTableId]
+  const matchingTierCapacity = useMemo(
+    () => getRequiredTableTierCapacity(tables, guestCount),
+    [tables, guestCount]
   );
 
-  // Alias for RestaurantFloorPlan & submit (always array of 0 or 1 element)
-  const selectedTableIds = selectedTableId !== null ? [selectedTableId] : [];
-  const selectedTables = selectedTable ? [selectedTable] : [];
+  const selectedTables = useMemo(
+    () => tables.filter((t) => selectedTableIds.includes(t.id)),
+    [tables, selectedTableIds]
+  );
 
-  // Kapasitas terpenuhi: meja yang dipilih harus punya kapasitas >= guestCount
-  const totalSelectedCapacity = selectedTable?.capacity ?? 0;
+  // Kapasitas terpenuhi: total kursi meja terpilih >= guestCount
+  const totalSelectedCapacity = useMemo(
+    () => selectedTables.reduce((sum, t) => sum + t.capacity, 0),
+    [selectedTables]
+  );
   const isCapacityMet =
-    selectedTableId !== null && totalSelectedCapacity >= guestCount;
+    selectedTables.length > 0 && totalSelectedCapacity >= guestCount;
 
   // Hitungan subtotal, pajak, biaya layanan VIP, total, dan DP
   const minOrderAmount = Number(restaurant?.min_order_amount ?? 300000);
@@ -309,10 +344,25 @@ export default function ReservasiPage() {
     });
   };
 
-  // Single-select: satu meja per reservasi. Klik meja yang sama lagi = batalkan pilihan.
-  const handleSelectTable = (tableId: number) => {
+  // Multi-select pintar: klik untuk pilih/batal, cegah tambah jika kapasitas sudah cukup/mubazir
+  const handleToggleTable = (tableId: number) => {
     setError(null);
-    setSelectedTableId((prev) => (prev === tableId ? null : tableId));
+    setSelectedTableIds((prev) => {
+      if (prev.includes(tableId)) {
+        return prev.filter((id) => id !== tableId);
+      }
+      const nextIds = [...prev, tableId];
+      const evalRes = evaluateSeatSelection({
+        guestCount,
+        tables: tables.filter((t) => t.is_active),
+        selectedTableIds: nextIds,
+        occupiedTableIds,
+      });
+      if (evalRes.status === "excessive_tables") {
+        return prev;
+      }
+      return nextIds;
+    });
   };
 
   const handleSubmitReservation = async () => {
@@ -371,6 +421,7 @@ export default function ReservasiPage() {
   return (
     <div className="max-w-5xl mx-auto px-4 sm:px-6 lg:px-8 py-10 space-y-8">
       {/* Editorial Reservation Header */}
+      <ScrollReveal direction="up" delayMs={40} once>
       <div className="relative rounded-3xl p-6 sm:p-8 bg-gradient-to-br from-[#09251F] via-[#071F1A] to-[#04120F] border border-[#C8A96A]/30 shadow-[0_20px_60px_rgba(0,0,0,0.8)] overflow-hidden">
         <div className="space-y-2">
           <div className="inline-flex items-center gap-2 px-3.5 py-1 rounded-full bg-[#071F1A] border border-[#C8A96A]/35 text-[#C8A96A] text-xs font-serif uppercase tracking-[0.25em]">
@@ -385,6 +436,7 @@ export default function ReservasiPage() {
           </p>
         </div>
       </div>
+      </ScrollReveal>
 
       {/* Stepper with Luxury Styling */}
       <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
@@ -556,6 +608,13 @@ export default function ReservasiPage() {
                 }
                 className="input-dark"
               />
+              {matchingTierCapacity !== null && (
+                <p className="text-[11px] text-lumiere-gold/90 mt-1">
+                  {matchingTierCapacity <= 2
+                    ? `Hanya dapat memilih meja kapasitas ${matchingTierCapacity} bangku.`
+                    : `Bisa 1 meja ${matchingTierCapacity} bangku atau kombinasi meja kecil yang pas.`}
+                </p>
+              )}
             </div>
           </div>
 
@@ -628,11 +687,11 @@ export default function ReservasiPage() {
 
           <RestaurantFloorPlan
             tables={tables}
-            selectedTableId={selectedTableId}
+            selectedTableIds={selectedTableIds}
             occupiedTableIds={occupiedTableIds}
             guestCount={guestCount}
             vipFeePerTable={vipFeePerTable}
-            onSelectTable={handleSelectTable}
+            onToggleTable={handleToggleTable}
             onContinue={() => {
               if (selectedTableIds.length === 0 || !isCapacityMet) {
                 return;
@@ -660,8 +719,10 @@ export default function ReservasiPage() {
               }}
               className="btn-primary"
             >
-              {selectedTable
-                ? `Lanjut Pilih Menu (Meja ${selectedTable.code})`
+              {selectedTables.length > 0
+                ? `Lanjut Pilih Menu (Meja ${selectedTables
+                    .map((t) => t.code)
+                    .join(", ")})`
                 : "Lanjut Pilih Menu"}
               <ArrowRight className="w-4 h-4" />
             </button>

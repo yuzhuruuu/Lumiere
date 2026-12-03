@@ -55,6 +55,11 @@ import {
   Sparkles,
 } from "lucide-react";
 import ItalianCrest from "@/components/ItalianCrest";
+import {
+  evaluateSeatSelection,
+  getFloorPlanTableState,
+  getRequiredTableTierCapacity,
+} from "@/lib/utils/availability";
 
 function ReservationDetailContent() {
   const params = useParams<{ id: string }>();
@@ -101,6 +106,7 @@ function ReservationDetailContent() {
 
   // Table Change Modal State (Draft / Conflict)
   const [showTableModal, setShowTableModal] = useState(false);
+  const [allActiveTables, setAllActiveTables] = useState<DiningTable[]>([]);
   const [availableTables, setAvailableTables] = useState<DiningTable[]>([]);
   const [modalSelectedTableIds, setModalSelectedTableIds] = useState<number[]>([]);
   const [loadingAvail, setLoadingAvail] = useState(false);
@@ -378,11 +384,13 @@ function ReservationDetailContent() {
         .eq("is_active", true)
         .order("code", { ascending: true });
 
-      const filtered = (allTables as DiningTable[] || []).filter(
-        (t) => !occ.includes(t.id)
-      );
+      const activeList = (allTables as DiningTable[]) || [];
+      setAllActiveTables(activeList);
+
+      const filtered = activeList.filter((t) => !occ.includes(t.id));
       setAvailableTables(filtered);
     } catch {
+      setAllActiveTables([]);
       setAvailableTables([]);
     } finally {
       setLoadingAvail(false);
@@ -1173,7 +1181,25 @@ function ReservationDetailContent() {
       )}
 
       {/* MODAL GANTI MEJA UNTUK DRAFT (v0.5) */}
-      {showTableModal && (
+      {showTableModal && (() => {
+        const poolTables =
+          allActiveTables.length > 0 ? allActiveTables : availableTables;
+        const tierCap = getRequiredTableTierCapacity(
+          poolTables,
+          reservation.guest_count
+        );
+        const modalSelectedTables = availableTables.filter((t) =>
+          modalSelectedTableIds.includes(t.id)
+        );
+        const modalSelectedSeats = modalSelectedTables.reduce(
+          (sum, t) => sum + t.capacity,
+          0
+        );
+        const modalCapacityMet =
+          modalSelectedTableIds.length > 0 &&
+          modalSelectedSeats >= reservation.guest_count;
+
+        return (
         <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/80 backdrop-blur-sm animate-page-enter">
           <div className="glass-card max-w-lg w-full p-6 space-y-4 border-lumiere-gold/40 shadow-2xl max-h-[90vh] overflow-y-auto">
             <div className="flex items-center justify-between">
@@ -1190,7 +1216,11 @@ function ReservationDetailContent() {
             </div>
 
             <p className="text-xs text-lumiere-muted">
-              Pilih 1 meja yang tersedia dengan kapasitas minimal {reservation.guest_count} kursi.
+              {tierCap !== null && tierCap <= 2
+                ? `Pilih 1 meja berkapasitas ${tierCap} bangku untuk ${reservation.guest_count} tamu.`
+                : tierCap !== null
+                ? `Pilih 1 meja ${tierCap} bangku atau gabungkan meja lebih kecil hingga pas ${reservation.guest_count} kursi.`
+                : `Gabungkan meja tersedia hingga total kapasitas minimal ${reservation.guest_count} kursi.`}
             </p>
 
             {loadingAvail ? (
@@ -1204,24 +1234,40 @@ function ReservationDetailContent() {
             ) : (
               <div className="grid grid-cols-2 gap-2.5 max-h-60 overflow-y-auto p-1">
                 {availableTables.map((t) => {
-                  const sel = modalSelectedTableIds.includes(t.id);
-                  const insufficient = t.capacity < reservation.guest_count;
-                  const blocked = modalSelectedTableIds.length > 0 && !sel;
-                  const disabled = insufficient || blocked;
+                  const ts = getFloorPlanTableState({
+                    table: t,
+                    tables: poolTables,
+                    selectedTableIds: modalSelectedTableIds,
+                    occupiedTableIds: [],
+                    guestCount: reservation.guest_count,
+                    singleSelect: false,
+                  });
                   return (
                     <button
                       key={t.id}
                       type="button"
-                      disabled={disabled}
+                      disabled={ts.disabled}
                       onClick={() =>
-                        setModalSelectedTableIds((prev) =>
-                          prev.includes(t.id) ? [] : [t.id]
-                        )
+                        setModalSelectedTableIds((prev) => {
+                          if (prev.includes(t.id)) {
+                            return prev.filter((x) => x !== t.id);
+                          }
+                          const nextIds = [...prev, t.id];
+                          const evalRes = evaluateSeatSelection({
+                            guestCount: reservation.guest_count,
+                            tables: poolTables,
+                            selectedTableIds: nextIds,
+                            occupiedTableIds: [],
+                          });
+                          return evalRes.status === "excessive_tables"
+                            ? prev
+                            : nextIds;
+                        })
                       }
                       className={`p-3 rounded-xl border text-left transition ${
-                        sel
+                        ts.isSelected
                           ? "bg-lumiere-gold text-obsidian-950 font-bold border-amber-300"
-                          : disabled
+                          : ts.disabled
                           ? "bg-obsidian-900/40 border-white/5 text-lumiere-muted opacity-45 cursor-not-allowed"
                           : "bg-obsidian-900 border-white/10 text-lumiere-cream hover:border-lumiere-gold/40"
                       }`}
@@ -1229,7 +1275,11 @@ function ReservationDetailContent() {
                       <div className="text-sm font-bold font-serif">{t.code}</div>
                       <div className="text-[10px] opacity-80">
                         {t.area || "Indoor"} · Kapasitas {t.capacity}
-                        {insufficient ? " (Kurang)" : ""}
+                        {ts.isTooLarge
+                          ? " (Terlalu Besar)"
+                          : ts.isBlocked
+                          ? " (Sudah Cukup)"
+                          : ""}
                       </div>
                     </button>
                   );
@@ -1237,7 +1287,11 @@ function ReservationDetailContent() {
               </div>
             )}
 
-            <div className="flex items-center justify-end gap-3 pt-3 border-t border-white/10">
+            <div className="flex items-center justify-between gap-3 pt-3 border-t border-white/10">
+              <span className="text-[11px] text-lumiere-muted">
+                Terpilih: <strong className="text-lumiere-cream">{modalSelectedSeats}/{reservation.guest_count}</strong> kursi
+              </span>
+              <div className="flex items-center gap-3">
               <button
                 type="button"
                 onClick={() => setShowTableModal(false)}
@@ -1247,16 +1301,18 @@ function ReservationDetailContent() {
               </button>
               <button
                 type="button"
-                disabled={modalSelectedTableIds.length === 0 || changingTables}
+                disabled={!modalCapacityMet || changingTables}
                 onClick={handleSaveChangedTables}
                 className="btn-primary text-xs px-4 py-2"
               >
                 {changingTables ? "Menyimpan..." : "Simpan Pilihan Meja"}
               </button>
+              </div>
             </div>
           </div>
         </div>
-      )}
+        );
+      })()}
 
       {/* PAYMENT GATEWAY CHECKOUT MODAL (SANDBOX / MIDTRANS SIMULATOR) */}
       {gatewaySession && (

@@ -17,6 +17,7 @@ import {
   Award,
 } from "lucide-react";
 import ItalianCrest from "@/components/ItalianCrest";
+import ScrollReveal from "@/components/ScrollReveal";
 
 export default function HomeSignatureShowcase() {
   const [selectedPlate, setSelectedPlate] = useState<"pasta" | "soup">("pasta");
@@ -24,7 +25,8 @@ export default function HomeSignatureShowcase() {
   return (
     <div className="space-y-28">
       {/* 1. THE PHILOSOPHY & FOUR PILLARS */}
-      <section className="relative">
+      <ScrollReveal direction="up" delayMs={60}>
+        <section className="relative">
         <div className="text-center max-w-2xl mx-auto mb-16 space-y-3">
           <div className="inline-flex items-center gap-2 px-4 py-1.5 rounded-full bg-[#09251F] border border-[#C8A96A]/35 text-[#C8A96A] text-xs font-serif uppercase tracking-[0.25em] shadow-md">
             <Sparkles className="w-3.5 h-3.5 text-[#C8A96A]" />
@@ -151,9 +153,11 @@ export default function HomeSignatureShowcase() {
           </div>
         </div>
       </section>
+      </ScrollReveal>
 
       {/* 2. SEASONAL DUO WITH VINTAGE SILVER FORK */}
-      <section className="relative rounded-3xl p-6 sm:p-12 bg-gradient-to-b from-[#09251F] via-[#071F1A] to-[#04120F] border border-[#C8A96A]/30 shadow-[0_30px_90px_rgba(0,0,0,0.9)] overflow-hidden">
+      <ScrollReveal direction="up" delayMs={90}>
+        <section className="relative rounded-3xl p-6 sm:p-12 bg-gradient-to-b from-[#09251F] via-[#071F1A] to-[#04120F] border border-[#C8A96A]/30 shadow-[0_30px_90px_rgba(0,0,0,0.9)] overflow-hidden">
         <div className="absolute top-0 left-1/2 -translate-x-1/2 w-80 h-32 bg-[#C8A96A]/8 blur-3xl pointer-events-none" />
 
         <div className="text-center max-w-xl mx-auto mb-12 space-y-2 relative z-10">
@@ -278,6 +282,7 @@ export default function HomeSignatureShowcase() {
           </Link>
         </div>
       </section>
+      </ScrollReveal>
     </div>
   );
 }

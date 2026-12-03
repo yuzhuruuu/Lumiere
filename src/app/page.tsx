@@ -137,9 +137,7 @@ export default async function HomePage() {
 
       {/* 2. SIGNATURE SHOWCASE & DUAL PLATE DISPLAY */}
       <section className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
-        <ScrollReveal direction="up" delayMs={100}>
-          <HomeSignatureShowcase />
-        </ScrollReveal>
+        <HomeSignatureShowcase />
       </section>
 
       {/* 3. INTERACTIVE 2D FLOOR PLAN TEASER */}

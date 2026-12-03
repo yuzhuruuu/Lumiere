@@ -6,6 +6,10 @@ import {
   calculateVipServiceFee,
   DEFAULT_VIP_SERVICE_FEE,
 } from "@/lib/utils/bill";
+import {
+  getFloorPlanTableState,
+  getRequiredTableTierCapacity,
+} from "@/lib/utils/availability";
 import { formatIDR } from "@/lib/utils";
 import {
   Users,
@@ -59,65 +63,34 @@ export default function RestaurantFloorPlan({
     : (selectedTableIds ?? (selectedTableIdProp ? [selectedTableIdProp] : []));
 
   /**
-   * Aturan pemilihan meja (single-select):
-   * 1. Tampilkan semua meja, termasuk yang kapasitasnya kurang (disabled).
-   * 2. Tentukan kapasitas terkecil yang masih tersedia DAN cukup untuk tamu.
-   * 3. Hanya meja pada kapasitas itulah yang bisa diklik.
-   * 4. Kalau kapasitas itu penuh, naik ke kapasitas terdekat berikutnya.
-   * 5. Setelah satu meja dipilih, meja lain diblokir.
+   * Aturan pemilihan meja:
+   * - Berdasarkan jumlah tamu (misal: 2 tamu -> hanya meja 2 bangku; 4 tamu -> 1 meja 4 bangku
+   *   atau kombinasi 2 meja 2 bangku = 4 bangku).
+   * - Meja yang melebihi kebutuhan sisa tamu tetap dinonaktifkan (isTooLarge),
+   *   dan tidak dapat menambah meja lagi setelah total kursi >= jumlah tamu (isBlocked).
    */
-  const availableTables = tables.filter(
-    (t) => t.is_active !== false && !occupiedTableIds.includes(t.id)
+  const activeTables = tables.filter((t) => t.is_active !== false);
+  const allowedCapacity = getRequiredTableTierCapacity(activeTables, guestCount);
+  const selectablePool = activeTables.filter(
+    (t) =>
+      !occupiedTableIds.includes(t.id) &&
+      (allowedCapacity === null || t.capacity <= allowedCapacity)
   );
-  const fittingCapacities = Array.from(
-    new Set(
-      availableTables
-        .filter((t) => t.capacity >= guestCount)
-        .map((t) => t.capacity)
-    )
-  ).sort((a, b) => a - b);
-  const allowedCapacity = fittingCapacities[0] ?? null;
+  const selectablePoolSeats = selectablePool.reduce(
+    (sum, t) => sum + Number(t.capacity || 0),
+    0
+  );
+  const isTierFull = guestCount > selectablePoolSeats;
 
-  const getTableState = (tbl: DiningTable): {
-    isSelected: boolean;
-    isOccupied: boolean;
-    isInsufficient: boolean;
-    isTooLarge: boolean;
-    isBlocked: boolean;
-    isSuggested: boolean;
-    disabled: boolean;
-  } => {
-    const isOccupied = occupiedTableIds.includes(tbl.id);
-    const isSelected = currentSelectedIds.includes(tbl.id);
-    const isInsufficient = tbl.capacity < guestCount;
-    const isTooLarge =
-      isSingleSelectMode &&
-      allowedCapacity !== null &&
-      tbl.capacity > allowedCapacity;
-    // Blocked: ada meja lain yang sudah dipilih (hanya di single-select mode)
-    const isBlocked =
-      isSingleSelectMode &&
-      currentSelectedId !== null &&
-      currentSelectedId !== tbl.id;
-    const isSuggested =
-      isSingleSelectMode &&
-      !isOccupied &&
-      !isInsufficient &&
-      !isTooLarge &&
-      allowedCapacity !== null &&
-      tbl.capacity === allowedCapacity;
-    const disabled =
-      isOccupied || isInsufficient || isTooLarge || isBlocked;
-    return {
-      isSelected,
-      isOccupied,
-      isInsufficient,
-      isTooLarge,
-      isBlocked,
-      isSuggested,
-      disabled,
-    };
-  };
+  const getTableState = (tbl: DiningTable) =>
+    getFloorPlanTableState({
+      table: tbl,
+      tables: activeTables,
+      selectedTableIds: currentSelectedIds,
+      occupiedTableIds,
+      guestCount,
+      singleSelect: isSingleSelectMode,
+    });
 
   const handleTableClick = (tableId: number) => {
     if (onSelectTable) {
@@ -622,10 +595,15 @@ export default function RestaurantFloorPlan({
                     Kapasitas Terpenuhi ({totalCapacity} Kursi)
                   </span>
                 )}
-                {!capacityMet && currentSelectedId !== null && (
+                {!capacityMet && selectedTables.length > 0 && (
                   <span className="px-2 py-0.5 rounded text-[10px] font-medium bg-amber-500/20 text-amber-300 border border-amber-500/30 flex items-center gap-1">
                     <AlertTriangle className="w-3 h-3" />
-                    Kapasitas Kurang untuk {guestCount} Tamu
+                    Kurang {guestCount - totalCapacity} Kursi Lagi untuk {guestCount} Tamu
+                  </span>
+                )}
+                {selectedTables.length > 1 && (
+                  <span className="px-2 py-0.5 rounded text-[10px] font-medium bg-emerald-500/15 text-emerald-300 border border-emerald-500/30">
+                    Multi-Meja ({selectedTables.length} Meja)
                   </span>
                 )}
                 {vipServiceFee > 0 && (
@@ -636,7 +614,7 @@ export default function RestaurantFloorPlan({
                 )}
               </div>
               <p className="text-xs text-lumiere-muted mt-0.5">
-                Kapasitas Meja: <strong className="text-lumiere-cream">{totalCapacity} Kursi</strong> · Jumlah Tamu:{" "}
+                Kapasitas Terpilih: <strong className="text-lumiere-cream">{totalCapacity} Kursi</strong> · Jumlah Tamu:{" "}
                 <strong className="text-lumiere-cream">{guestCount} Orang</strong>
                 {isSingleSelectMode && (
                   <button
@@ -666,12 +644,22 @@ export default function RestaurantFloorPlan({
             </button>
           )}
         </div>
+      ) : isTierFull ? (
+        <div className="p-4 rounded-2xl bg-rose-500/15 border border-rose-500/30 text-center text-xs text-rose-200 flex items-center justify-center gap-2">
+          <AlertTriangle className="w-4 h-4 text-rose-400 shrink-0" />
+          <span>
+            Meja yang sesuai kapasitas {guestCount} tamu{allowedCapacity ? ` (maks. ${allowedCapacity} bangku)` : ""} sudah tidak mencukupi pada jam ini. Silakan kembali ke Langkah 1 untuk memilih jadwal lain.
+          </span>
+        </div>
       ) : (
         <div className="p-4 rounded-2xl bg-obsidian-900/60 border border-white/10 text-center text-xs text-lumiere-muted flex items-center justify-center gap-2">
-          <Info className="w-4 h-4 text-lumiere-gold" />
+          <Info className="w-4 h-4 text-lumiere-gold shrink-0" />
           <span>
-            Klik meja yang tersedia di denah. Pilih 1 meja sesuai jumlah tamu ({guestCount} orang).
-            {" "}Meja berwarna hijau adalah rekomendasi terbaik.
+            {allowedCapacity !== null && allowedCapacity <= 2
+              ? `Untuk ${guestCount} tamu, hanya meja berkapasitas ${allowedCapacity} bangku yang dapat dipilih (ditandai hijau).`
+              : allowedCapacity !== null
+              ? `Untuk ${guestCount} tamu, pilih 1 meja ${allowedCapacity} bangku atau gabungkan beberapa meja kecil hingga pas ${guestCount} kursi.`
+              : `Gabungkan beberapa meja tersedia hingga total kursi mencukupi ${guestCount} tamu.`}
           </span>
         </div>
       )}
@@ -972,7 +960,7 @@ function TableItem({
       : isInsufficient
       ? " · Kapasitas Kurang"
       : isTooLarge
-      ? " · Menunggu kapasitas yang lebih kecil"
+      ? " · Khusus rombongan lebih besar"
       : isBlocked
       ? " · Sudah Ada Meja Lain Dipilih"
       : isSuggested

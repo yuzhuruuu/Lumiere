@@ -7,6 +7,8 @@ interface ScrollRevealProps {
   className?: string;
   delayMs?: number;
   direction?: "up" | "down" | "left" | "right" | "fade";
+  /** Jika true, animasi hanya berjalan sekali saat pertama kali terlihat. Default false agar tetap muncul saat scroll naik/turun. */
+  once?: boolean;
 }
 
 export default function ScrollReveal({
@@ -14,6 +16,7 @@ export default function ScrollReveal({
   className = "",
   delayMs = 0,
   direction = "up",
+  once = false,
 }: ScrollRevealProps) {
   const ref = useRef<HTMLDivElement>(null);
   const [isVisible, setIsVisible] = useState(false);
@@ -32,33 +35,37 @@ export default function ScrollReveal({
       ([entry]) => {
         if (entry.isIntersecting) {
           setIsVisible(true);
-          observer.unobserve(el);
+          if (once) {
+            observer.unobserve(el);
+          }
+        } else if (!once) {
+          setIsVisible(false);
         }
       },
       {
-        threshold: 0.1,
-        rootMargin: "0px 0px -30px 0px",
+        threshold: 0.05,
+        rootMargin: "0px 0px -36px 0px",
       }
     );
 
     observer.observe(el);
     return () => observer.disconnect();
-  }, []);
+  }, [once]);
 
   const getTransform = () => {
-    if (isVisible) return "translate3d(0, 0, 0)";
+    if (isVisible) return "translate3d(0, 0, 0) scale(1)";
     switch (direction) {
       case "up":
-        return "translate3d(0, 20px, 0)";
+        return "translate3d(0, 28px, 0) scale(0.985)";
       case "down":
-        return "translate3d(0, -20px, 0)";
+        return "translate3d(0, -28px, 0) scale(0.985)";
       case "left":
-        return "translate3d(24px, 0, 0)";
+        return "translate3d(28px, 0, 0) scale(0.985)";
       case "right":
-        return "translate3d(-24px, 0, 0)";
+        return "translate3d(-28px, 0, 0) scale(0.985)";
       case "fade":
       default:
-        return "translate3d(0, 0, 0)";
+        return "translate3d(0, 0, 0) scale(0.99)";
     }
   };
 
@@ -68,7 +75,7 @@ export default function ScrollReveal({
       style={{
         opacity: isVisible ? 1 : 0,
         transform: getTransform(),
-        transition: `opacity 0.65s cubic-bezier(0.16, 1, 0.3, 1) ${delayMs}ms, transform 0.65s cubic-bezier(0.16, 1, 0.3, 1) ${delayMs}ms`,
+        transition: `opacity 0.7s cubic-bezier(0.16, 1, 0.3, 1) ${delayMs}ms, transform 0.7s cubic-bezier(0.16, 1, 0.3, 1) ${delayMs}ms`,
         willChange: "opacity, transform",
       }}
       className={className}
