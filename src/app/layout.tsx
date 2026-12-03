@@ -15,7 +15,7 @@ export default function RootLayout({
   children: React.ReactNode;
 }>) {
   return (
-    <html lang="en" className="dark">
+    <html lang="en" className="dark" data-scroll-behavior="smooth">
       <body className="min-h-screen flex flex-col bg-[#071F1A] text-[#F7F6F1] antialiased selection:bg-[#C8A96A]/30 selection:text-[#F7F6F1]">
         <Navbar />
         <main className="flex-1">{children}</main>

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import * as XLSX from "xlsx";
+import * as XLSX from "xlsx-js-style";
 import { buildTransactionRecapWorkbook } from "@/lib/utils/exportRecap";
 
 describe("buildTransactionRecapWorkbook", () => {
@@ -84,8 +84,10 @@ describe("buildTransactionRecapWorkbook", () => {
     expect(dataRow[11]).toBe("DP Dibayar (50%)");
     expect(dataRow[12]).toBe("Dikonfirmasi");
 
-    // Currency number format on Subtotal cell (F6) and Total formula cell
+    // Currency number format & styling on Subtotal cell (F6), Status badge, and Total formula cell
     expect(wsTrans["F6"]?.z).toBe('"Rp "#,##0');
+    expect(wsTrans["A5"]?.s?.fill?.fgColor?.rgb).toBe("134E43");
+    expect(wsTrans["L6"]?.s?.fill?.fgColor?.rgb).toBe("FEF3C7");
     expect(wsTrans["I7"]?.f).toBe("SUM(I6:I6)");
     expect(wsTrans["I7"]?.z).toBe('"Rp "#,##0');
 

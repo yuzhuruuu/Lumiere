@@ -1,4 +1,4 @@
-﻿"use client";
+"use client";
 
 import React, { useState } from "react";
 import Image from "next/image";
@@ -157,7 +157,7 @@ export default function HomeHeroInteractive({
             <div className="text-[10px] uppercase font-serif tracking-[0.2em] text-[#C8A96A]">
               ✦ Menu Paling Favorit (Pilih untuk Melihat)
             </div>
-            <div className="grid grid-cols-3 gap-2 p-1.5 rounded-2xl bg-[#051511]/90 border border-[#C8A96A]/25">
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-2 p-1.5 rounded-2xl bg-[#051511]/90 border border-[#C8A96A]/25">
               {DISH_HIGHLIGHTS.map((dish) => {
                 const isActive = activeHighlightId === dish.id;
                 return (
@@ -237,14 +237,14 @@ export default function HomeHeroInteractive({
           <div className="absolute w-80 h-80 rounded-full bg-[#071F1A] blur-[90px] pointer-events-none bottom-0 left-0" />
 
           {/* Floating Wine Pairing Stamp (Top Left) */}
-          <div className="absolute -top-6 -left-2 z-20 animate-float-slow">
-            <div className="flex items-center gap-2.5 px-4 py-2.5 rounded-2xl bg-[#071F1A]/95 border border-[#C8A96A]/40 text-xs shadow-2xl backdrop-blur-xl">
-              <Wine className="w-4 h-4 text-[#C8A96A]" />
-              <div>
+          <div className="absolute -top-4 left-0 sm:-top-6 sm:-left-2 z-20 animate-float-slow max-w-[90%]">
+            <div className="flex items-center gap-2.5 px-3.5 py-2 sm:px-4 sm:py-2.5 rounded-2xl bg-[#071F1A]/95 border border-[#C8A96A]/40 text-xs shadow-2xl backdrop-blur-xl">
+              <Wine className="w-4 h-4 text-[#C8A96A] shrink-0" />
+              <div className="min-w-0">
                 <div className="text-[10px] uppercase tracking-widest text-[#C8A96A] font-bold font-serif">
                   Sommelier Wine Pairing
                 </div>
-                <div className="text-[11px] font-serif text-[#F7F6F1]">
+                <div className="text-[11px] font-serif text-[#F7F6F1] truncate">
                   {currentDish.winePairing}
                 </div>
               </div>
@@ -252,14 +252,14 @@ export default function HomeHeroInteractive({
           </div>
 
           {/* Floating Certified Provenance Stamp (Bottom Right) */}
-          <div className="absolute -bottom-8 -right-2 z-20 animate-float-reverse">
-            <div className="flex items-center gap-2.5 px-4 py-2.5 rounded-2xl bg-[#071F1A]/95 border border-[#E6F0E9]/25 text-xs shadow-2xl backdrop-blur-xl">
-              <Leaf className="w-4 h-4 text-emerald-400" />
-              <div>
+          <div className="absolute -bottom-5 right-0 sm:-bottom-8 sm:-right-2 z-20 animate-float-reverse max-w-[90%]">
+            <div className="flex items-center gap-2.5 px-3.5 py-2 sm:px-4 sm:py-2.5 rounded-2xl bg-[#071F1A]/95 border border-[#E6F0E9]/25 text-xs shadow-2xl backdrop-blur-xl">
+              <Leaf className="w-4 h-4 text-emerald-400 shrink-0" />
+              <div className="min-w-0">
                 <div className="text-[10px] uppercase tracking-widest text-emerald-300 font-bold font-serif">
                   Certified Provenance
                 </div>
-                <div className="text-[11px] font-serif text-[#F7F6F1]">
+                <div className="text-[11px] font-serif text-[#F7F6F1] truncate">
                   {currentDish.provenance}
                 </div>
               </div>
@@ -267,12 +267,12 @@ export default function HomeHeroInteractive({
           </div>
 
           {/* Central Dish Plate on Luxury Charger Plate */}
-          <div className="relative group p-4 sm:p-6">
+          <div className="relative group p-4 sm:p-6 my-4 sm:my-0">
             {/* Ambient Warm Golden Rim Glow */}
             <div className="absolute inset-0 rounded-full bg-[#C8A96A]/10 blur-2xl pointer-events-none" />
 
             {/* Charger Plate with Textured Bronze Rim */}
-            <div className="relative w-80 h-80 sm:w-[420px] sm:h-[420px] rounded-full p-4 sm:p-5 bg-gradient-to-br from-[#1A2521] via-[#0E1513] to-[#060B09] border-[5px] border-[#C8A96A]/30 shadow-[0_30px_90px_-20px_rgba(0,0,0,0.95)] transition-all duration-700 group-hover:border-[#C8A96A]/60 group-hover:scale-[1.02]">
+            <div className="relative w-64 h-64 sm:w-[420px] sm:h-[420px] rounded-full p-3.5 sm:p-5 bg-gradient-to-br from-[#1A2521] via-[#0E1513] to-[#060B09] border-[5px] border-[#C8A96A]/30 shadow-[0_30px_90px_-20px_rgba(0,0,0,0.95)] transition-all duration-700 group-hover:border-[#C8A96A]/60 group-hover:scale-[1.02]">
               <div className="absolute inset-3 sm:inset-4 rounded-full border border-dashed border-[#C8A96A]/20 pointer-events-none animate-spin-slow" />
 
               <div className="relative w-full h-full rounded-full overflow-hidden shadow-2xl border border-white/10">

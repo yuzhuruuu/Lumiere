@@ -19,12 +19,11 @@ export async function GET(request: NextRequest) {
     ? createSupabaseJs(process.env.NEXT_PUBLIC_SUPABASE_URL!, serviceKey)
     : await createClient();
 
-  // Call the official v0.5 RPC get_table_availability
+  // Call the official v0.5 RPC get_table_availability(p_date, p_start, p_duration)
   const { data, error } = await client.rpc("get_table_availability", {
     p_date: date,
     p_start: startTime,
-    p_duration_minutes: duration,
-    p_exclude_reservation: excludeReservation,
+    p_duration: duration,
   });
 
   if (error || !data) {
@@ -37,12 +36,32 @@ export async function GET(request: NextRequest) {
     code: string;
     area: string;
     capacity: number;
-    state: "tersedia" | "reserved";
+    is_available?: boolean;
+    status?: "available" | "reserved";
+    state?: "tersedia" | "reserved";
   }
 
   const rows = data as AvailRow[];
+
+  let excludedTableIds: number[] = [];
+  if (excludeReservation) {
+    const { data: ownTables } = await client
+      .from("reservation_tables")
+      .select("table_id")
+      .eq("reservation_id", excludeReservation);
+    if (ownTables) {
+      excludedTableIds = ownTables.map((row) => row.table_id);
+    }
+  }
+
   const occupiedTableIds = rows
-    .filter((r) => r.state === "reserved")
+    .filter((r) => {
+      const reserved =
+        r.is_available === false ||
+        r.status === "reserved" ||
+        r.state === "reserved";
+      return reserved && !excludedTableIds.includes(r.table_id);
+    })
     .map((r) => r.table_id);
 
   return NextResponse.json({

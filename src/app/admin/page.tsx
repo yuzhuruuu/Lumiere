@@ -10,7 +10,7 @@ import {
 } from "@/components/StatusBadge";
 import type { Invoice, Payment, Reservation } from "@/types/database";
 import { Download, Search, ExternalLink } from "lucide-react";
-import * as XLSX from "xlsx";
+import * as XLSX from "xlsx-js-style";
 import { buildTransactionRecapWorkbook } from "@/lib/utils/exportRecap";
 
 type InvoiceWithRelations = Invoice & {

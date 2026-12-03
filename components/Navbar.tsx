@@ -91,10 +91,10 @@ export default function Navbar() {
       {/* Top Hairline Gold Ribbon */}
       <div className="h-[2px] w-full bg-gradient-to-r from-transparent via-[#C8A96A]/60 to-transparent" />
 
-      <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 h-24 sm:h-28 flex items-center justify-between">
+      <div className="max-w-7xl mx-auto px-3 sm:px-6 lg:px-8 h-16 sm:h-24 md:h-28 flex items-center justify-between gap-2">
         {/* Brand Logo & Tagline */}
-        <Link href="/" className="flex items-center gap-3 sm:gap-4 group">
-          <div className="relative w-20 h-20 sm:w-24 sm:h-24 flex items-center justify-center group-hover:scale-105 transition-transform duration-300">
+        <Link href="/" className="flex items-center gap-2 sm:gap-4 group min-w-0">
+          <div className="relative w-12 h-12 sm:w-20 sm:h-20 flex items-center justify-center shrink-0 group-hover:scale-105 transition-transform duration-300">
             <img
               src="/images/logo-icon.png"
               alt="Lumière Icon"
@@ -102,11 +102,11 @@ export default function Navbar() {
             />
           </div>
 
-          <div className="flex flex-col justify-center">
+          <div className="flex flex-col justify-center min-w-0">
             <img
               src="/images/logo-text-sub.png"
               alt="Lumière Bar & Resto"
-              className="h-16 sm:h-20 md:h-[84px] w-auto object-contain filter drop-shadow-[0_2px_10px_rgba(200,169,106,0.4)]"
+              className="h-10 sm:h-16 md:h-[84px] w-auto object-contain filter drop-shadow-[0_2px_10px_rgba(200,169,106,0.4)]"
             />
           </div>
         </Link>

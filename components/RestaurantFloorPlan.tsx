@@ -243,6 +243,11 @@ export default function RestaurantFloorPlan({
 
       {/* VIEW 1: DENAH RESTORAN ARSITEKTURAL REAL-LIFE (UNIFIED CONTINUOUS BLUEPRINT FLOOR PLAN) */}
       {viewMode === "floorplan" ? (
+        <div className="space-y-2">
+          <p className="md:hidden text-[11px] text-lumiere-muted text-center">
+            💡 Geser denah ke kanan/kiri untuk melihat seluruh ruangan, atau tekan{" "}
+            <strong className="text-lumiere-gold">Grid</strong> di atas untuk tampilan HP lebih ringkas.
+          </p>
         <div className="relative rounded-3xl bg-[#03120E] border-4 border-[#C8A96A]/40 p-4 sm:p-8 overflow-x-auto shadow-2xl">
           {/* Subtle Terrazzo/Wood Flooring Grid */}
           <div
@@ -500,6 +505,7 @@ export default function RestaurantFloorPlan({
                 </div>
               )}
           </div>
+        </div>
         </div>
       ) : (
         /* VIEW 2: GRID VIEW */

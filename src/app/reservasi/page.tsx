@@ -75,6 +75,7 @@ export default function ReservasiPage() {
   const [startTime, setStartTime] = useState("19:00");
   const [durationMinutes, setDurationMinutes] = useState(120);
   const [guestCount, setGuestCount] = useState(2);
+  const [guestCountInput, setGuestCountInput] = useState("2");
 
   // Step 2 Multi-Table State (kombinasi pas sesuai jumlah tamu)
   const [occupiedTableIds, setOccupiedTableIds] = useState<number[]>([]);
@@ -550,7 +551,7 @@ export default function ReservasiPage() {
           </div>
 
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-            <div>
+            <div className="min-w-0">
               <label className="block text-xs font-medium text-lumiere-muted mb-1.5">
                 Tanggal Reservasi *
               </label>
@@ -559,11 +560,11 @@ export default function ReservasiPage() {
                 min={getTodayJakarta()}
                 value={reservationDate}
                 onChange={(e) => setReservationDate(e.target.value)}
-                className="input-dark"
+                className="input-dark w-full min-w-0"
               />
             </div>
 
-            <div>
+            <div className="min-w-0">
               <label className="block text-xs font-medium text-lumiere-muted mb-1.5">
                 Jam Mulai (WIB) *
               </label>
@@ -571,18 +572,18 @@ export default function ReservasiPage() {
                 type="time"
                 value={startTime}
                 onChange={(e) => setStartTime(e.target.value)}
-                className="input-dark"
+                className="input-dark w-full min-w-0"
               />
             </div>
 
-            <div>
+            <div className="min-w-0">
               <label className="block text-xs font-medium text-lumiere-muted mb-1.5">
                 Durasi Kunjungan *
               </label>
               <select
                 value={durationMinutes}
                 onChange={(e) => setDurationMinutes(Number(e.target.value))}
-                className="input-dark"
+                className="input-dark w-full min-w-0"
               >
                 {DURATION_OPTIONS.map((d) => (
                   <option key={d} value={d} className="bg-obsidian-900">
@@ -592,24 +593,69 @@ export default function ReservasiPage() {
               </select>
             </div>
 
-            <div>
+            <div className="min-w-0">
               <label className="block text-xs font-medium text-lumiere-muted mb-1.5">
                 Jumlah Pengunjung * (Maks. {maxSeats} Kursi)
               </label>
-              <input
-                type="number"
-                min={1}
-                max={maxSeats}
-                value={guestCount}
-                onChange={(e) =>
-                  setGuestCount(
-                    Math.max(1, Math.min(maxSeats, Number(e.target.value)))
-                  )
-                }
-                className="input-dark"
-              />
+              <div className="flex items-center gap-2">
+                <button
+                  type="button"
+                  aria-label="Kurangi jumlah pengunjung"
+                  disabled={guestCount <= 1}
+                  onClick={() => {
+                    const next = Math.max(1, guestCount - 1);
+                    setGuestCount(next);
+                    setGuestCountInput(String(next));
+                  }}
+                  className="w-11 h-12 shrink-0 rounded-2xl bg-[#051511]/90 border border-[#C8A96A]/25 hover:border-[#C8A96A] text-[#F7F6F1] flex items-center justify-center disabled:opacity-40 disabled:cursor-not-allowed transition active:scale-95"
+                >
+                  <Minus className="w-4 h-4" />
+                </button>
+                <input
+                  type="text"
+                  inputMode="numeric"
+                  pattern="[0-9]*"
+                  aria-label="Jumlah Pengunjung"
+                  value={guestCountInput}
+                  onChange={(e) => {
+                    const digits = e.target.value.replace(/\D/g, "");
+                    if (digits === "") {
+                      setGuestCountInput("");
+                      return;
+                    }
+                    const parsedNum = parseInt(digits, 10);
+                    const clamped = Math.min(maxSeats, parsedNum);
+                    setGuestCountInput(String(clamped));
+                    if (clamped >= 1) {
+                      setGuestCount(clamped);
+                    }
+                  }}
+                  onBlur={() => {
+                    const parsedNum = parseInt(guestCountInput, 10);
+                    const valid = Number.isNaN(parsedNum)
+                      ? 1
+                      : Math.max(1, Math.min(maxSeats, parsedNum));
+                    setGuestCount(valid);
+                    setGuestCountInput(String(valid));
+                  }}
+                  className="input-dark text-center font-semibold min-w-0 flex-1"
+                />
+                <button
+                  type="button"
+                  aria-label="Tambah jumlah pengunjung"
+                  disabled={guestCount >= maxSeats}
+                  onClick={() => {
+                    const next = Math.min(maxSeats, guestCount + 1);
+                    setGuestCount(next);
+                    setGuestCountInput(String(next));
+                  }}
+                  className="w-11 h-12 shrink-0 rounded-2xl bg-[#051511]/90 border border-[#C8A96A]/25 hover:border-[#C8A96A] text-[#F7F6F1] flex items-center justify-center disabled:opacity-40 disabled:cursor-not-allowed transition active:scale-95"
+                >
+                  <Plus className="w-4 h-4" />
+                </button>
+              </div>
               {matchingTierCapacity !== null && (
-                <p className="text-[11px] text-lumiere-gold/90 mt-1">
+                <p className="text-[11px] text-lumiere-gold/90 mt-1.5">
                   {matchingTierCapacity <= 2
                     ? `Hanya dapat memilih meja kapasitas ${matchingTierCapacity} bangku.`
                     : `Bisa 1 meja ${matchingTierCapacity} bangku atau kombinasi meja kecil yang pas.`}
@@ -701,11 +747,11 @@ export default function ReservasiPage() {
             }}
           />
 
-          <div className="flex items-center justify-between pt-4 border-t border-white/10">
+          <div className="flex flex-col-reverse sm:flex-row sm:items-center justify-between gap-3 pt-4 border-t border-white/10">
             <button
               type="button"
               onClick={() => setStep(1)}
-              className="btn-secondary"
+              className="btn-secondary w-full sm:w-auto justify-center"
             >
               <ArrowLeft className="w-4 h-4" />
               Kembali ke Jadwal
@@ -717,7 +763,7 @@ export default function ReservasiPage() {
                 setError(null);
                 setStep(3);
               }}
-              className="btn-primary"
+              className="btn-primary w-full sm:w-auto justify-center"
             >
               {selectedTables.length > 0
                 ? `Lanjut Pilih Menu (Meja ${selectedTables
@@ -896,11 +942,11 @@ export default function ReservasiPage() {
               </div>
             </div>
 
-            <div className="flex items-center gap-3 w-full sm:w-auto">
+            <div className="flex flex-col-reverse sm:flex-row items-stretch sm:items-center gap-3 w-full sm:w-auto">
               <button
                 type="button"
                 onClick={() => setStep(2)}
-                className="btn-secondary whitespace-nowrap"
+                className="btn-secondary whitespace-nowrap w-full sm:w-auto justify-center"
               >
                 <ArrowLeft className="w-4 h-4" />
                 Ganti Meja
@@ -912,7 +958,7 @@ export default function ReservasiPage() {
                   setError(null);
                   setStep(4);
                 }}
-                className={`btn-primary whitespace-nowrap ${
+                className={`btn-primary whitespace-nowrap w-full sm:w-auto justify-center ${
                   shortfall > 0 || cartItemsList.length === 0
                     ? "opacity-50 cursor-not-allowed pointer-events-none"
                     : ""
@@ -942,9 +988,9 @@ export default function ReservasiPage() {
                 <span className="text-lumiere-muted">Nama Pemesan</span>
                 <span className="font-medium">{contactName}</span>
               </div>
-              <div className="flex justify-between">
+              <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
                 <span className="text-lumiere-muted">Telepon / Email</span>
-                <span className="font-medium">
+                <span className="font-medium text-right break-all">
                   {contactPhone} · {contactEmail}
                 </span>
               </div>
@@ -1036,12 +1082,12 @@ export default function ReservasiPage() {
             </span>
           </div>
 
-          <div className="flex items-center justify-between pt-2">
+          <div className="flex flex-col-reverse sm:flex-row sm:items-center justify-between gap-3 pt-2">
             <button
               type="button"
               onClick={() => setStep(3)}
               disabled={submitting}
-              className="btn-secondary"
+              className="btn-secondary w-full sm:w-auto justify-center"
             >
               <ArrowLeft className="w-4 h-4" />
               Kembali ke Menu
@@ -1050,7 +1096,7 @@ export default function ReservasiPage() {
               type="button"
               onClick={handleSubmitReservation}
               disabled={submitting}
-              className="btn-primary px-7 py-3"
+              className="btn-primary px-7 py-3 w-full sm:w-auto justify-center"
             >
               <Sparkles className="w-4 h-4" />
               {submitting ? "Memproses Reservasi..." : "Buat Reservasi & Lanjut Pembayaran"}
